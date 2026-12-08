@@ -236,6 +236,14 @@ describe('Conversation — extended-thinking assembly (F-001)', () => {
     expect(afterLateDelta.messages?.size).toBe(1);
   });
 
+  it('duplicate complete stays idempotent (terminal, single block)', () => {
+    const conv = empty()
+      .onMessage(messageEvent(EventType.MESSAGE_THINKING_COMPLETE, 't6', 'reasoning'))
+      .onMessage(messageEvent(EventType.MESSAGE_THINKING_COMPLETE, 't6', 'reasoning'));
+    expect(getThinking(conv, 't6')).toMatchObject({ isThinking: false, text: 'reasoning' });
+    expect(conv.messages?.size).toBe(1);
+  });
+
   it('thinking and the bot answer coexist as separate messages', () => {
     const conv = empty()
       .onMessage(messageEvent(EventType.MESSAGE_THINKING_COMPLETE, 't5', 'reasoning'))
