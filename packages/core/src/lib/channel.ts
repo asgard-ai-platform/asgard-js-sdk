@@ -524,6 +524,12 @@ export default class Channel {
           this.noteSandboxLaunch((response as SseResponse<EventType.SANDBOX_LAUNCH>).fact.sandboxLaunch.sandboxName);
         }
 
+        // The launch-time refetch usually runs before the sandbox is listed, so pull again once it is
+        // ready; otherwise it waits for the next poll, or stays pending forever when polling is off.
+        if (response.eventType === EventType.SANDBOX_READY) {
+          void this.refetchMetadata();
+        }
+
         if (this.currentUserMessageId && response.traceId) {
           const messages = new Map(this.conversation$.value.messages);
           const userMessage = messages.get(this.currentUserMessageId);

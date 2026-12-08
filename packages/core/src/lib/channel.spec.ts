@@ -869,6 +869,28 @@ describe('Channel — launchedSandboxes store (F-019)', () => {
     channel.close();
   });
 
+  it('an asgard.sandbox.ready frame refetches again, promoting a sandbox metadata missed at launch', async () => {
+    let calls = 0;
+    const client = metadataClient({
+      events: [sandboxEvent('launch'), sandboxEvent('ready')],
+      // At launch the sandbox is not listed yet; by ready it is.
+      metadata: () => (calls++ === 0 ? meta([]) : meta([sb('sbx-1')])),
+    });
+    const channel = Channel.create({
+      client,
+      customChannelId: 'ch',
+      conversation: new Conversation({ messages: new Map() }),
+    });
+
+    channel.sendMessage({ text: 'go' });
+    await flush();
+
+    expect(client.channelMetadata).toHaveBeenCalledTimes(2);
+    expect(channel.getLaunchedSandboxes().map(s => s.sandboxName)).toEqual(['sbx-1']);
+    expect(channel.getPendingLaunches()).toEqual([]);
+    channel.close();
+  });
+
   it('AC5: refetchMetadata applies the fetched launchedSandboxes', async () => {
     const client = metadataClient({ metadata: () => meta([sb('r')]) });
     const channel = Channel.create({
