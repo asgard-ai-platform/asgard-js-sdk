@@ -151,6 +151,45 @@ This project uses lightweight Spec-Driven Development:
 - Before starting a new task, read `requirements/_index.md`; see `requirements/README.md` for the full rules and read order, and `docs/spec-driven-development.md` for the complete SDD guidelines.
 - The per-issue cycle is driven by the `feature-workflow` skill (resolve a PM issue → plan a BUILD/REVIEW pair → build per `FRONTEND_RULE_COMMON.md` → run the `review` skill for §1 static + §3 functional → done only on your authorization). The `spec-workflow` skill governs larger specs before coding.
 
+## Writing
+
+本節的 STE100 寫作規則適用於兩類文字：
+
+- agent 寫給使用者讀的文字，例如對話中的回覆、報告、說明、留言草稿。
+- AGENTS、SKILL.md 及 skill references，以及 `requirements/` 的 BUILD、REVIEW 與現況規格各章。
+
+SKILL.md 只包含本 repo 維護的 skill：`feature-workflow`、`spec-workflow`、`review`、`release-canary`。第三方 skill 不適用。
+依 [ASD-STE100 官方說明](https://www.asd-ste100.org/STE_faq.html) 採用清晰寫作原則。
+STE100 是受控英文規範。繁體中文採用其寫作原則，不宣稱通過英文詞彙合規檢查。
+
+- 先寫結論，再寫理由。
+- 使用短句。一句只表達一個重點。
+- 使用主動語態。明確寫出責任方。
+- 用直接指令描述操作。一句只寫一個操作指示。
+- 若條件會影響操作，先寫條件。
+- 按執行順序編排步驟。
+- 同一概念使用同一名稱。首次出現時解釋必要術語。
+- 不要用內部代號或程式欄位名稱代替說明。例如不要只寫「`errors` 為空」，要寫出它代表的意思。
+- 避免含糊代名詞、同義詞輪替及過長的名詞串。
+- 將說明與操作分開。不要在備註中藏必要步驟。
+- 改寫後核對原意。不得因縮短句子而刪除條件或例外。
+
+[STE100 Issue 9](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) 的程序句上限是 20 個英文詞。
+不要把此限制換算成中文字數或 Markdown 行長。
+若撰寫英文程序，另核對該標準的詞彙與完整規則。
+
+BUILD 從 `draft` 移到 `ready` 前，另做 `.agents/skills/spec-workflow/SKILL.md`〈Wording Checks〉的四項檢查。
+現況規格每章在「範圍」的「名稱」項目列出容易讀錯的詞。寫法見 `requirements/spec/README.md`。
+
+| 用詞     | 本 repo 的意思                                                                        |
+| -------- | ------------------------------------------------------------------------------------- |
+| BUILD    | `requirements/tasks/` 裡一個工作單位的規格與實作紀錄。從 `_build_template.md` 建立    |
+| REVIEW   | 對應一份 BUILD 的驗證紀錄。從 `_review_template.md` 建立                              |
+| `R#`     | BUILD 裡一條驗收條件的編號。條件用 EARS 句型撰寫                                      |
+| PM 規格  | `references/asgard-sdk-pm` 裡的產品規則                                               |
+| 現況規格 | `requirements/spec/` 的各章。只記 PM 規格和程式都讀不出來的設計決定、差異與限制       |
+| 收斂     | PM 驗收通過、BUILD 與 REVIEW 都是 `done` 之後，把兩份的內容整合進現況規格，再刪除原檔 |
+
 ## References (background material, not the implementation source)
 
 The entries under `references/` are git submodules (pinned to specific commits). **Treat them as background reference only; do not implement directly from them**; when they conflict with implementation, the actual requirements take precedence. First clone / sync: `git submodule update --init --recursive`.
