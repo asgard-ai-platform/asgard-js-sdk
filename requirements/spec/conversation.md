@@ -3,7 +3,8 @@
 ## 範圍
 
 - 涵蓋：
-  - core 怎麼把 SSE 事件折成訊息、tool-call、subagent、task。
+  - core 怎麼把 SSE 事件折成訊息、tool-call、subagent、task，以及 task 與 subagent 清單怎麼提供給消費端。
+  - channel 標題：`Channel` 上的標題狀態。
   - React 端訊息串內的呈現：文字與錯誤泡泡、run 進行中指示、spinner、自組訊息列用的內容元件。
 - 名稱：
   - 消費端：使用 SDK 的應用。
@@ -26,6 +27,7 @@
 | CONVO-15 | subagent 的子 tool-call 結果原樣交出，不截斷、不遮蔽。欄位名跟 `ConversationToolCallMessage` 一致（`result`、`sidecar`），不跟 wire 上的名稱。 | 理由 | 遮蔽與截斷已裁決由呈現端負責。如果同一個值在兩個 SDK 型別上叫兩個名字，會讓人以為是兩種東西。 | 原 BUILD-083 |
 | CONVO-36 | 使用者泡泡的 `max-width: 75%` 留在 `.text--user`。機器人那邊的寬度則放在 `.text--bot-default`。兩邊刻意不對稱。不要「對齊」兩邊。 | 刻意的行為 | 機器人的寬度上限移出去，是為了讓自組的機器人列填滿閱讀寬度。使用者那邊的 75% 是泡泡外觀的一部分，自組的使用者列也該是泡泡。要改寬度，用 `className`。 | 原 BUILD-042 |
 | CONVO-38 | 錯誤泡泡與思考區塊的「顯示詳情」鈕，只在展開時帶 `aria-controls`。收合時，SDK 直接移除內容區塊，不用 `hidden` 藏著。 | 理由 | 收合時如果指向不存在的 id，就是懸空的 IDREF，比不帶更糟。捨棄的方案是：詳情區塊一律掛上，收合時用 `hidden` 藏起來。這樣 `aria-controls` 可以無條件帶，但對話裡每個錯誤泡泡都要先掛一份 JSON，不管有沒有人打開。 | 原 REVIEW-063 |
+| CONVO-40 | 內建的 task 清單與 subagent 清單面板（`TaskList`、`SubagentList`）用 `deriveTasks`、`deriveSubagents` 從 conversation 推導，不訂閱 channel 的 `tasks$`、`subagents$`。不要改成訂閱 channel。 | 刻意的行為 | 預覽模式（`botProviderEndpoint: 'skip'`）沒有 channel，conversation 由 `initMessages` 建立。改成訂閱 channel 後，預覽模式就不會顯示這兩個面板。代價是 conversation 每變一次，面板就重新推導一次。channel 上的 store 只在清單真的改變時才通知，是給在 `<Chatbot>` 外面畫清單的消費端用的。 | 原 BUILD-014 |
 
 ## 跟 PM 不一致的地方
 

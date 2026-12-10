@@ -5,6 +5,7 @@
 - 涵蓋：
   - core 的 sandbox relay 呼叫（檔案系統、瀏覽器 open-url）怎麼帶 channel scope。
   - 內建檔案總管與 sandbox 卡片怎麼把 channel scope 帶上。
+  - 哪些 sandbox 還活著：`Channel` 的 `launchedSandboxes$` 清單。
   - sandbox 卡片、Launch HUD、瀏覽器面板與下載卡還沒有收斂。
 - 名稱：
   - channel scope：型別是 `SandboxChannelScope`。client 把其中的 `customChannelId` 送成 relay 呼叫的 `custom_channel_id` 參數，表示這次呼叫屬於哪個 channel（`packages/core/src/lib/client.ts`）。
