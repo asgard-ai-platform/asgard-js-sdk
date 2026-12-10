@@ -31,7 +31,9 @@
 
 ## 跟 PM 不一致的地方
 
-無
+| 編號 | PM 寫的 | 實際 | 為什麼 | 待誰處理 |
+|---|---|---|---|---|
+| CONVO-41 | tool-call 的 `start` 與 `complete` 靠 `toolUseId` 配對（F-006 AC1）。 | core 用 `${processId}-${callSeq}` 配對 `start` 與 `complete`。這個值也是 tool-call 訊息在 conversation 裡的 key。 | 這個 key 在 F-006 之前就在用。每個 tool-call frame 都有 `processId` 與 `callSeq`。`toolUseId` 在型別上是選填，F-012 才加進來。兩種做法都用 id 配對、不靠相鄰，所以串流交錯時結果相同。PM 在 2026-11-27 驗收時記下這個差異，請 RD 確認是不是刻意的（sdk-pm `docs/test-runs/2026-11-27-asgard-js-sdk-review-bot-sdk-review.md:87`）。要不要改 AC1 的寫法，由 PM 決定。 | PM |
 
 ## 已知限制
 
