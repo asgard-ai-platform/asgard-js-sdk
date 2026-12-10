@@ -117,14 +117,6 @@ None — awaiting task selection.
 | `REVIEW-039` | Review: Theme type surface + phantom tokens                 | —        | done   | [REVIEW-039-theme-api-and-token-wiring.md](./REVIEW-039-theme-api-and-token-wiring.md)                   |
 | `BUILD-040`  | Anchor chat column rows; allow a null header                | Normal   | draft  | [BUILD-040-explicit-grid-rows.md](./BUILD-040-explicit-grid-rows.md)                                     |
 | `REVIEW-040` | Review: Explicit chat column rows                           | —        | draft  | [REVIEW-040-explicit-grid-rows.md](./REVIEW-040-explicit-grid-rows.md)                                   |
-| `BUILD-051`  | Prompt suggestion placeholder + Tab adopt                   | Normal   | done   | [BUILD-051-prompt-suggestion-placeholder.md](./BUILD-051-prompt-suggestion-placeholder.md)               |
-| `REVIEW-051` | Review: Prompt suggestion placeholder + Tab adopt           | —        | done   | [REVIEW-051-prompt-suggestion-placeholder.md](./REVIEW-051-prompt-suggestion-placeholder.md)             |
-| `BUILD-052`  | QUESTION template as a fillable card                        | Normal   | done   | [BUILD-052-question-template.md](./BUILD-052-question-template.md)                                       |
-| `REVIEW-052` | Review: QUESTION template as a fillable card                | —        | done   | [REVIEW-052-question-template.md](./REVIEW-052-question-template.md)                                     |
-| `BUILD-055`  | Canvas stream events → conversation state (core)            | Normal   | done   | [BUILD-055-canvas-events-core.md](./BUILD-055-canvas-events-core.md)                                     |
-| `REVIEW-055` | Review: canvas stream events (core)                         | —        | done   | [REVIEW-055-canvas-events-core.md](./REVIEW-055-canvas-events-core.md)                                   |
-| `BUILD-056`  | Canvas card: sandboxed iframe + streaming morph             | Normal   | done   | [BUILD-056-canvas-card-react.md](./BUILD-056-canvas-card-react.md)                                       |
-| `REVIEW-056` | Review: canvas card (react)                                 | —        | done   | [REVIEW-056-canvas-card-react.md](./REVIEW-056-canvas-card-react.md)                                     |
 | `BUILD-058`  | Hoist the header L3 escape hatch to Chatbot                 | High     | done   | [BUILD-058-hoist-header-render-slot.md](./BUILD-058-hoist-header-render-slot.md)                         |
 | `REVIEW-058` | Review: hoist the header L3 escape hatch                    | —        | done   | [REVIEW-058-hoist-header-render-slot.md](./REVIEW-058-hoist-header-render-slot.md)                       |
 | `BUILD-060`  | Standalone SourceSet volume client in core                  | High     | done   | [BUILD-060-sourceset-volume-core-client.md](./BUILD-060-sourceset-volume-core-client.md)                 |

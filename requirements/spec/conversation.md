@@ -5,7 +5,8 @@
 - 涵蓋：
   - core 怎麼把 SSE 事件折成訊息、tool-call、subagent、task，以及 task 與 subagent 清單怎麼提供給消費端。
   - channel 標題：`Channel` 上的標題狀態，以及已棄用的 `ChannelTitle` 元件。標題列（`ChatHeader`）本身的決定，仍在 `requirements/tasks/` 尚未收斂的 BUILD。
-  - React 端訊息串內的呈現：文字與錯誤泡泡（含 `file://` 連結）、run 進行中指示、spinner、自組訊息列用的內容元件。
+  - React 端訊息串內的呈現：文字與錯誤泡泡（含 `file://` 連結）、問卷卡、畫布卡、run 進行中指示、spinner、自組訊息列用的內容元件。
+  - 輸入框的下一句建議：placeholder 顯示建議，按 Tab 採用。
 - 名稱：
   - 消費端：使用 SDK 的應用。
   - 訊息串：chat column 裡可捲動的訊息清單。原文和程式註解叫 thread（`packages/react/src/components/chatbot/chatbot.tsx`）。
@@ -28,6 +29,9 @@
 | CONVO-36 | 使用者泡泡的 `max-width: 75%` 留在 `.text--user`。機器人那邊的寬度則放在 `.text--bot-default`。兩邊刻意不對稱。不要「對齊」兩邊。 | 刻意的行為 | 機器人的寬度上限移出去，是為了讓自組的機器人列填滿閱讀寬度。使用者那邊的 75% 是泡泡外觀的一部分，自組的使用者列也該是泡泡。要改寬度，用 `className`。 | 原 BUILD-042 |
 | CONVO-38 | 錯誤泡泡與思考區塊的「顯示詳情」鈕，只在展開時帶 `aria-controls`。收合時，SDK 直接移除內容區塊，不用 `hidden` 藏著。 | 理由 | 收合時如果指向不存在的 id，就是懸空的 IDREF，比不帶更糟。捨棄的方案是：詳情區塊一律掛上，收合時用 `hidden` 藏起來。這樣 `aria-controls` 可以無條件帶，但對話裡每個錯誤泡泡都要先掛一份 JSON，不管有沒有人打開。 | 原 REVIEW-063 |
 | CONVO-40 | 內建的 task 清單與 subagent 清單面板（`TaskList`、`SubagentList`）用 `deriveTasks`、`deriveSubagents` 從 conversation 推導，不訂閱 channel 的 `tasks$`、`subagents$`。不要改成訂閱 channel。 | 刻意的行為 | 預覽模式（`botProviderEndpoint: 'skip'`）沒有 channel，conversation 由 `initMessages` 建立。改成訂閱 channel 後，預覽模式就不會顯示這兩個面板。代價是 conversation 每變一次，面板就重新推導一次。channel 上的 store 只在清單真的改變時才通知，是給在 `<Chatbot>` 外面畫清單的消費端用的。 | 原 BUILD-014 |
+| CONVO-44 | 訊息、思考、畫布各有一組 start／delta／complete handler，寫法幾乎一樣。不要抽成共用。 | 刻意的行為 | 每一組有自己的終態判斷（`isTerminalBot`、`isTerminalThinking`、`isTerminalCanvas`），complete 的規則也不同：畫布的 complete 取代累積的內容，沒有 template 時刪掉整張卡。抽成共用會把這些差異藏起來。tool-call 的 start 與 complete 也照同樣的寫法。 | 原 REVIEW-055 |
+| CONVO-45 | 畫布卡的外框（`canvas-template.module.scss` 的 `.card`）自己宣告 `color`。不要拿掉這個宣告。 | 刻意的行為 | 這是跨檔案的約束。`resolve-canvas-theme.ts` 讀外框的 computed `color` 當畫布的前景色 `--canvas-fg`。少了這個宣告，外框會繼承瀏覽器預設的黑色，深色主題下畫布變成黑字配深底（實測對比 1.3:1）。背景色從外框往上找第一個不透明的背景，外框自己就有背景色，所以實務上不會往上找。 | 原 BUILD-056、REVIEW-056 |
+| CONVO-46 | 畫布超過高度上限（預設 520px）時，捲動發生在 iframe 自己的文件裡。卡片 `.body` 的 `overflow: auto` 不會啟動。 | 理由 | `.body` 的高度被夾在上限值，iframe 撐滿 `.body`（`height: 100%`），所以 `.body` 的內容不會超出它自己。超出的部分在 iframe 的文件裡捲動。要改捲動行為，要改 iframe 裡的文件，改 `.body` 沒有作用。 | 原 REVIEW-056 |
 
 ## 跟 PM 不一致的地方
 
@@ -47,3 +51,9 @@
 | CONVO-37 | sandbox 瀏覽器面板「連線中」的 spinner 不走共用相位。 | F-035 加入這個 spinner 時，用了自己的 CSS `@keyframes spin`（`sandbox-browser-panel.tsx:825`、`sandbox-browser-panel.module.scss:390-404`），沒有用 `useSyncedSpin` 或 `Spinner`。它跟對話裡其他 spinner 同時出現時，相位可能不同（CONVO-8）。reduced-motion 時它一樣停轉。 | 需另立票 |
 | CONVO-42 | 機器人回覆裡的 `file://` 連結畫成連結文字、完整路徑與複製鈕（BUG-025）。瀏覽器不讓 SDK 寫剪貼簿時（非安全來源、權限被拒），按複製鈕沒有反應，也不顯示錯誤。 | 路徑可以整段選取（`user-select: all`），使用者可以手動複製。第一方消費端都跑在 https，所以 BUG-025 的修正沒有處理這種情況。 | 不處理 |
 | CONVO-43 | 「瀏覽器能不能寫剪貼簿」的判斷有兩份：`file://` 連結的複製鈕一份（`streamdown-components.tsx`），sandbox 瀏覽器面板的 `clipboardWritePlausible` 一份。 | 抽成共用函式會動到 sandbox 瀏覽器面板，所以 BUG-025 的修正沒有一起做。 | 需另立票 |
+| CONVO-47 | 下一句建議很長時，placeholder 尾端的 `⇥ Tab` 提示會被裁掉，使用者可能看不出可以按 Tab。 | placeholder 是「建議＋提示」單行顯示，跟原型 `ChatInput.tsx` 一樣。後端把建議限制在大約 2～12 個詞、100 字元以內，實務上很少發生。如果要改成輸入框旁的獨立元素，會動到版面，要由 PM 決定。 | 不處理 |
+| CONVO-48 | 對話還不到兩則 assistant 訊息，或上一輪的 token 用量超過 10000 時，後端不發 `asgard.prompt_suggestion`。 | 這是後端的兩個跳過條件：`early_conversation`，以及 `cache_cold`（上一輪 input、cache_creation、output 合計超過 10000）。2026-08-12 消費端實機驗收時，用輸出大的回合連問四輪都拿不到建議，改用兩個輸出小的回合後才穩定出現。驗證這個功能時，要用輸出小的回合。 | 後端 |
+| CONVO-49 | 問卷卡送出的答案顯示在使用者泡泡裡時，看得到字面的 `---`。 | 答案用 markdown 排版，題目之間用 `---` 分隔，這是給模型讀的格式（`compose-question-answers.ts`）。使用者泡泡不渲染 markdown，所以照原文顯示。F-029 沒有規定使用者泡泡怎麼顯示。PM 在 2026-11-27 實測時記下這點，列為待 PM 決定的設計分歧（sdk-pm `docs/test-runs/2026-11-27-asgard-js-sdk-review-bot-sdk-review.md:87`）。 | PM |
+| CONVO-50 | 消費端只改 `--asg-color-surface` 或 `--asg-color-text-primary` 其中一個時，畫布的前景與背景可能對比不足。消費端用外層元素的 `color` 設文字色時，畫布不會跟著變。 | 畫布的前景色與背景色實際上只由這兩個 token 決定（CONVO-45）。2026-08-13 讀過三個第一方消費端（Mimir、Sindri、Odin）的原始碼，三者都成對設定這兩個 token。 | 不處理 |
+| CONVO-51 | `canvas-runtime-behavior.spec.ts` 會讓 lint 報一個 `no-new-func` 警告。 | 這支測試用 `new Function` 執行實際出貨的 iframe runtime 字串。runtime 跑在 iframe 裡，宿主與 jsdom 都碰不到，不這樣做就沒有測試涵蓋 morph、script 只執行一次與骨架畫面。用 `eslint-disable` 壓掉警告違反 `FRONTEND_RULE_COMMON.md` §1.2，所以保留警告。 | 不處理 |
+| CONVO-52 | 未驗證：真的 agent 畫出的畫布，以及畫布在第一方消費端裡的樣子。 | SDK 端的驗證（REVIEW-056）與 PM 的驗收（2026-11-27）都用 demo 的模擬串流。補驗條件：要有開了 `show_canvas` 的 dev bot，以及它的 API key。 | 需另立票 |
