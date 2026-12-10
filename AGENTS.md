@@ -44,9 +44,9 @@ npm run release:react     # Publish @asgard-js/react to npm
 ### Type checking
 
 **`build:core` / `build:react` do not fail on type errors.** They are vite builds, and `vite-plugin-dts`
-reports type errors on stdout while still exiting `0`. The GitHub Actions workflow that would otherwise
-catch them is disabled (`.github/workflows/ci.yml`, `if: false`). Ten type errors once sat on `main`
-undetected for exactly this reason.
+reports type errors on stdout while still exiting `0`. CI does not catch them either: the GitHub Actions
+workflow (`.github/workflows/ci.yml`) is disabled (`if: false`), and it runs only `lint test build`, with no
+`typecheck` target. Ten type errors once sat on `main` undetected for exactly this reason.
 
 `npm run typecheck` (`tsc --build` over `packages/core`, `packages/react` and `apps/react-demo`) is the
 command that actually fails, and a husky `pre-push` hook runs it so a type error cannot reach the remote.
@@ -94,7 +94,7 @@ packages/
 ├── core/    @asgard-js/core — AsgardServiceClient (SSE), types, RxJS event handlers, auth
 │   └── src/  lib/ (client) · types/ (sse-response.ts, contracts) · constants/ (enum.ts)
 └── react/   @asgard-js/react — Chatbot component, message templates, context/theme providers
-    └── src/  components/ (templates/, ...) · providers/ (service + theme context)
+    └── src/  components/ (templates/, ...) · context/ (service + theme context)
 apps/
 └── react-demo/   Interactive demo (Vite), dev server on port 4200
 docs/     spec-driven-development.md (SDD rules)
@@ -201,16 +201,16 @@ The entries under `references/` are git submodules (pinned to specific commits).
 
 ## Demo application
 
-`apps/react-demo` provides interactive demonstrations:
+`apps/react-demo` provides interactive demonstrations. The main areas are listed below; `apps/react-demo/src/app/routes/` has the full set:
 
-- **Templates** — preview all message template types (Text, Button, Carousel, Image, Chart, Table, Math)
+- **Templates** — preview message templates (for example Text, Button, Carousel, Image, Chart, Table) and template examples such as Math. The full type list is `MessageTemplateType` in `packages/core/src/constants/enum.ts`
 - **Features** — toggle SDK features (file upload, export, document upload)
 - **Theme** — customize appearance with color presets / custom colors
 - **Auth** — test auth states (authenticated, needApiKey, error, ...)
 - **Events** — handle EMIT actions from button clicks
 - **Fullscreen** — view the chatbot in fullscreen
 
-To run: copy `apps/react-demo/.env.example` to `apps/react-demo/.env`, set `VITE_BOT_PROVIDER_ENDPOINT` / `VITE_API_KEY` (see `CLAUDE.local.md` for the full variable map), then `npm run serve:react-demo`.
+To run: copy `apps/react-demo/.env.example` to `apps/react-demo/.env`, set the `VITE_*_BOT_PROVIDER_ENDPOINT` variables and `VITE_API_KEY` (see `CLAUDE.local.md` for the full variable map), then `npm run serve:react-demo`.
 
 ### Verify at both widths — narrow AND wide
 
