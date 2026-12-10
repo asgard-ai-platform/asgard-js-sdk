@@ -44,9 +44,9 @@ npm run release:react     # Publish @asgard-js/react to npm
 ### Type checking
 
 **`build:core` / `build:react` do not fail on type errors.** They are vite builds, and `vite-plugin-dts`
-reports type errors on stdout while still exiting `0`. The GitHub Actions workflow that would otherwise
-catch them is disabled (`.github/workflows/ci.yml`, `if: false`). Ten type errors once sat on `main`
-undetected for exactly this reason.
+reports type errors on stdout while still exiting `0`. CI does not catch them either: the GitHub Actions
+workflow (`.github/workflows/ci.yml`) is disabled (`if: false`), and it runs only `lint test build`, with no
+`typecheck` target. Ten type errors once sat on `main` undetected for exactly this reason.
 
 `npm run typecheck` (`tsc --build` over `packages/core`, `packages/react` and `apps/react-demo`) is the
 command that actually fails, and a husky `pre-push` hook runs it so a type error cannot reach the remote.
@@ -94,7 +94,7 @@ packages/
 ├── core/    @asgard-js/core — AsgardServiceClient (SSE), types, RxJS event handlers, auth
 │   └── src/  lib/ (client) · types/ (sse-response.ts, contracts) · constants/ (enum.ts)
 └── react/   @asgard-js/react — Chatbot component, message templates, context/theme providers
-    └── src/  components/ (templates/, ...) · providers/ (service + theme context)
+    └── src/  components/ (templates/, ...) · context/ (service + theme context)
 apps/
 └── react-demo/   Interactive demo (Vite), dev server on port 4200
 docs/     spec-driven-development.md (SDD rules)
@@ -151,6 +151,45 @@ This project uses lightweight Spec-Driven Development:
 - Before starting a new task, read `requirements/_index.md`; see `requirements/README.md` for the full rules and read order, and `docs/spec-driven-development.md` for the complete SDD guidelines.
 - The per-issue cycle is driven by the `feature-workflow` skill (resolve a PM issue → plan a BUILD/REVIEW pair → build per `FRONTEND_RULE_COMMON.md` → run the `review` skill for §1 static + §3 functional → done only on your authorization). The `spec-workflow` skill governs larger specs before coding.
 
+## Writing
+
+本節的 STE100 寫作規則適用於兩類文字：
+
+- agent 寫給使用者讀的文字，例如對話中的回覆、報告、說明、留言草稿。
+- AGENTS、SKILL.md 及 skill references，以及 `requirements/` 的 BUILD、REVIEW 與現況規格各章。
+
+SKILL.md 只包含本 repo 維護的 skill：`feature-workflow`、`spec-workflow`、`review`、`release-canary`。第三方 skill 不適用。
+依 [ASD-STE100 官方說明](https://www.asd-ste100.org/STE_faq.html) 採用清晰寫作原則。
+STE100 是受控英文規範。繁體中文採用其寫作原則，不宣稱通過英文詞彙合規檢查。
+
+- 先寫結論，再寫理由。
+- 使用短句。一句只表達一個重點。
+- 使用主動語態。明確寫出責任方。
+- 用直接指令描述操作。一句只寫一個操作指示。
+- 若條件會影響操作，先寫條件。
+- 按執行順序編排步驟。
+- 同一概念使用同一名稱。首次出現時解釋必要術語。
+- 不要用內部代號或程式欄位名稱代替說明。例如不要只寫「`errors` 為空」，要寫出它代表的意思。
+- 避免含糊代名詞、同義詞輪替及過長的名詞串。
+- 將說明與操作分開。不要在備註中藏必要步驟。
+- 改寫後核對原意。不得因縮短句子而刪除條件或例外。
+
+[STE100 Issue 9](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) 的程序句上限是 20 個英文詞。
+不要把此限制換算成中文字數或 Markdown 行長。
+若撰寫英文程序，另核對該標準的詞彙與完整規則。
+
+BUILD 從 `draft` 移到 `ready` 前，另做 `.agents/skills/spec-workflow/SKILL.md`〈Wording Checks〉的四項檢查。
+現況規格的章節有容易讀錯的詞時，在該章「範圍」的「名稱」項目列出。沒有這種詞的章節不列「名稱」。寫法見 `requirements/spec/README.md`。
+
+| 用詞     | 本 repo 的意思                                                                        |
+| -------- | ------------------------------------------------------------------------------------- |
+| BUILD    | `requirements/tasks/` 裡一個工作單位的規格與實作紀錄。從 `_build_template.md` 建立    |
+| REVIEW   | 對應一份 BUILD 的驗證紀錄。從 `_review_template.md` 建立                              |
+| `R#`     | BUILD 裡一條驗收條件的編號。條件用 EARS 句型撰寫                                      |
+| PM 規格  | `references/asgard-sdk-pm` 裡的產品規則                                               |
+| 現況規格 | `requirements/spec/` 的各章。只記 PM 規格和程式都讀不出來的設計決定、差異與限制       |
+| 收斂     | PM 驗收通過、BUILD 與 REVIEW 都是 `done` 之後，把兩份的內容整合進現況規格，再刪除原檔 |
+
 ## References (background material, not the implementation source)
 
 The entries under `references/` are git submodules (pinned to specific commits). **Treat them as background reference only; do not implement directly from them**; when they conflict with implementation, the actual requirements take precedence. First clone / sync: `git submodule update --init --recursive`.
@@ -162,16 +201,16 @@ The entries under `references/` are git submodules (pinned to specific commits).
 
 ## Demo application
 
-`apps/react-demo` provides interactive demonstrations:
+`apps/react-demo` provides interactive demonstrations. The main areas are listed below; `apps/react-demo/src/app/routes/` has the full set:
 
-- **Templates** — preview all message template types (Text, Button, Carousel, Image, Chart, Table, Math)
+- **Templates** — preview message templates (for example Text, Button, Carousel, Image, Chart, Table) and template examples such as Math. The full type list is `MessageTemplateType` in `packages/core/src/constants/enum.ts`
 - **Features** — toggle SDK features (file upload, export, document upload)
 - **Theme** — customize appearance with color presets / custom colors
 - **Auth** — test auth states (authenticated, needApiKey, error, ...)
 - **Events** — handle EMIT actions from button clicks
 - **Fullscreen** — view the chatbot in fullscreen
 
-To run: copy `apps/react-demo/.env.example` to `apps/react-demo/.env`, set `VITE_BOT_PROVIDER_ENDPOINT` / `VITE_API_KEY` (see `CLAUDE.local.md` for the full variable map), then `npm run serve:react-demo`.
+To run: copy `apps/react-demo/.env.example` to `apps/react-demo/.env`, set the `VITE_*_BOT_PROVIDER_ENDPOINT` variables and `VITE_API_KEY` (see `CLAUDE.local.md` for the full variable map), then `npm run serve:react-demo`.
 
 ### Verify at both widths — narrow AND wide
 
