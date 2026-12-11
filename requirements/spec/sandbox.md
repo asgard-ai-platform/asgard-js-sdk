@@ -36,3 +36,5 @@
 | SANDBOX-18 | 自組面板的消費端漏傳 channel scope 時，沒有型別錯誤。 | SDK 內沒有 hook 或 provider 幫忙補值。已知的例子是 Sindri 自己持有 controller、不帶 channel scope 的檔案總管。它目前不在做 ownership 檢查的 relay 後面，所以沒壞。要不要提供「從 context 取值」是設計題。 | SDK（asgard-ai-platform/asgard-js-sdk#472） |
 | SANDBOX-19 | 對照表守門有盲區。 | 守門的做法是掃 prototype 上名稱含 `sandbox`（不分大小寫）的方法。有兩種掃不到：名稱裡沒有 sandbox 字樣的 relay；宣告成實例 arrow-function field 的方法。 | 不處理 |
 | SANDBOX-20 | 相對路徑的 `botProviderEndpoint` 會讓 open-url 丟例外。 | open-url 改用 `new URL()`，與 client 的其他方法一致。相對路徑的 base 本來就不支援。 | 不處理 |
+| SANDBOX-21 | 未驗證：SDK 這邊沒有實際從 Channel Home 下載成功過。 | REVIEW-018 只確認點下載卡會打到 `/channel-home/download`。當時的測試端點拒絕連線，沒有拿到檔案。PM 以下游自 2026-07 硬切上線後一直走新路徑為依據收案（TASK-003）。改到下載流程時再補驗。補驗條件：可連線的 bot provider 端點、有效的授權，以及該 channel 的 Channel Home 裡有可下載的檔案。 | 不處理 |
+| SANDBOX-22 | 還沒被 metadata 確認的啟動中 sandbox，只能用 `getPendingLaunches()` 讀快照。這份清單改變時，SDK 不另外通知。 | REVIEW-021 原本留到第一個 UI 消費端（F-021）需要即時的「啟動中」佔位時，再改成 store。F-021 沒有用到，目前也沒有消費端讀它。要畫即時的「啟動中」佔位時，先把它改成 store。 | 不處理 |
