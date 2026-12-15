@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { cleanup, fireEvent, render as mount, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AsgardServiceContext, useAsgardContext } from '../../../context/asgard-service-context';
 import { AsgardTemplateContextProvider } from '../../../context/asgard-template-context';
 import type { Locale } from '../../../i18n';
 import { BotMessageText, type BotMessageTextProps } from './bot-message-text';
@@ -101,11 +103,22 @@ function lines(count: number, prefix = 'court。'): string {
   return Array.from({ length: count }, (_, i) => `${prefix} ${i + 1}`).join('\n');
 }
 
+// Re-provides the default service context with a spy, so a test can see what "show more" tells the thread.
+function WithFollowSpy({ spy, children }: { spy: (value: boolean) => void; children: ReactNode }): ReactNode {
+  const value = useAsgardContext();
+
+  return (
+    <AsgardServiceContext.Provider value={{ ...value, setFollowingLatest: spy }}>
+      {children}
+    </AsgardServiceContext.Provider>
+  );
+}
+
 describe('BotMessageText — a very long message renders in batches (asgard-sdk-pm#145)', () => {
   afterEach(cleanup);
 
-  it('renders a 500-line message exactly as before, without a button', () => {
-    const text = lines(500);
+  it('renders a 200-line message exactly as before, without a button', () => {
+    const text = lines(200);
     const root = render({ children: text });
 
     expect(root.childNodes).toHaveLength(1);
@@ -114,45 +127,59 @@ describe('BotMessageText — a very long message renders in batches (asgard-sdk-
     expect(root.hasAttribute('id')).toBe(false);
   });
 
-  it('renders only the first 500 lines of a longer message, with a button naming the hidden lines', () => {
-    const root = render({ children: lines(1_200) });
+  it('renders only the first 200 lines of a longer message, with a button naming the hidden lines', () => {
+    const root = render({ children: lines(500) });
     const button = root.querySelector('button');
 
-    expect(root.textContent).toContain('court。 500');
-    expect(root.textContent).not.toContain('court。 501');
-    expect(button?.textContent).toBe('Show more (700 lines hidden)');
+    expect(root.textContent).toContain('court。 200');
+    expect(root.textContent).not.toContain('court。 201');
+    expect(button?.textContent).toBe('Show more (300 lines hidden)');
     expect(button?.getAttribute('aria-expanded')).toBe('false');
     expect(button?.getAttribute('aria-controls')).toBe(root.id);
   });
 
-  it('adds 500 lines per click and removes the button once nothing is hidden', () => {
-    mount(<BotMessageText>{lines(1_200)}</BotMessageText>);
+  it('adds 200 lines per click and removes the button once nothing is hidden', () => {
+    mount(<BotMessageText>{lines(500)}</BotMessageText>);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show more (700 lines hidden)' }));
-    expect(screen.getByText(/court。 1000$/m)).toBeTruthy();
-    expect(screen.queryByText(/court。 1001$/m)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (300 lines hidden)' }));
+    expect(screen.getByText(/court。 400$/m)).toBeTruthy();
+    expect(screen.queryByText(/court。 401$/m)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show more (200 lines hidden)' }));
-    expect(screen.getByText(/court。 1200$/m)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (100 lines hidden)' }));
+    expect(screen.getByText(/court。 500$/m)).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('does not limit a message while it streams', () => {
-    const root = render({ children: lines(1_200), streaming: true });
+  it('stops following the latest message before it shows more, so the new lines stay in view', () => {
+    const spy = vi.fn();
 
-    expect(root.textContent).toContain('court。 1200');
+    mount(
+      <WithFollowSpy spy={spy}>
+        <BotMessageText>{lines(500)}</BotMessageText>
+      </WithFollowSpy>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (300 lines hidden)' }));
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(false);
+  });
+
+  it('does not limit a message while it streams', () => {
+    const root = render({ children: lines(500), streaming: true });
+
+    expect(root.textContent).toContain('court。 500');
     expect(root.querySelector('button')).toBeNull();
   });
 
   it.each([
-    ['zh-TW', '顯示更多（還有 19,500 行）'],
-    ['ja-JP', 'もっと見る（残り 19,500 行）'],
+    ['zh-TW', '顯示更多（還有 19,800 行）'],
+    ['ja-JP', 'もっと見る（残り 19,800 行）'],
   ] as const)('localizes the button in %s', (locale, label) => {
     expect(render({ children: lines(20_000) }, locale).querySelector('button')?.textContent).toBe(label);
   });
 
   it('does not draw a [NEEDS_INPUT]: callout that falls in the hidden lines', () => {
-    const root = render({ children: `${lines(600)}\n[NEEDS_INPUT]: 請確認` });
+    const root = render({ children: `${lines(300)}\n[NEEDS_INPUT]: 請確認` });
 
     expect(root.querySelector('[role="note"]')).toBeNull();
     expect(root.textContent).not.toContain('NEEDS_INPUT');

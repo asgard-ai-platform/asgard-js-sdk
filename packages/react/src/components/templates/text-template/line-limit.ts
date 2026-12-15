@@ -1,9 +1,10 @@
 /**
  * How many lines of a bot text message are rendered at first, and how many more each "show more" adds
  * (asgard-sdk-pm#145). React inserts sibling nodes at a cost that grows with the square of their count: a
- * replayed 20,000-line message blocked the main thread for 4.7 s, which scales down to about 3 ms at 500.
+ * replayed 20,000-line message blocked the main thread for 4.7 s, which scales down to well under 1 ms at 200.
+ * The value 200 is a product decision (2026-12-15), not a performance limit.
  */
-export const LINE_BATCH = 500;
+export const LINE_BATCH = 200;
 
 export interface LineLimitResult {
   /** The leading lines that fit the limit, cut at a line break. The whole text when nothing is hidden. */
