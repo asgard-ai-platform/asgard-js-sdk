@@ -105,6 +105,7 @@ export function LongMessageRoute(): ReactNode {
             <li>第 1 則：300 行，沒超過上限，沒有按鈕。</li>
             <li>第 2 則：1,200 行，按兩次「顯示更多」畫完。</li>
             <li>第 3 則：壞掉的訊息，20,000 段「court。」（39,999 行）。</li>
+            <li>在輸入框隨便打一句送出：串流一則 600 行的回覆。串流中整則顯示，結束後截在第 500 行。</li>
           </ul>
           <div className={styles.measure}>
             <button type="button" onClick={(): void => setMount(m => ({ key: m.key + 1, since: performance.now() }))}>

@@ -253,6 +253,12 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
     return;
   }
 
+  if (customChannelId.startsWith('long-message-demo')) {
+    await handleLongMessageMock(res, payload, customChannelId);
+
+    return;
+  }
+
   // F-033 — the feedback demo channels. A plain send gets a short reply; a `[Response Feedback: …]`
   // message gets the interlude the platform's system prompt would produce.
   if (customChannelId.startsWith('message-feedback-demo')) {
@@ -1156,6 +1162,65 @@ async function handleNeedsInputMock(
 
     await sleep(60);
     writeEvent(res, messageFrame(header, 'asgard.message.complete', messageId, replyTo, reply, TEXT_TEMPLATE(reply)));
+  }
+
+  await sleep(40);
+  writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+  res.end();
+}
+
+// asgard-sdk-pm#145 — the long-message demo. The opening turn gets no reply, so the replayed transcript is
+// all the page shows. Any sent message streams a 600-line reply, 10 lines per delta: while it streams the
+// SDK shows every line, and once it completes the message is cut at 500 lines with a "show more" button.
+const LONG_MESSAGE_REPLY = Array.from({ length: 600 }, (_, i) => `串流第 ${i + 1} 行`).join('\n');
+
+async function handleLongMessageMock(
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  const header: CommonHeader = {
+    requestId: randomUUID(),
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+  };
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+  });
+
+  writeEvent(res, { ...header, eventType: 'asgard.run.init', fact: { ...emptyFact(), runInit: {} } });
+
+  if (!isOpeningTurn(payload)) {
+    const replyTo = payload.customMessageId ?? '';
+    const messageId = randomUUID();
+    const lines = LONG_MESSAGE_REPLY.split('\n');
+
+    await sleep(40);
+    writeEvent(res, messageFrame(header, 'asgard.message.start', messageId, replyTo, '', TEXT_TEMPLATE('')));
+
+    for (let i = 0; i < lines.length; i += 10) {
+      // About 9 s in all, so the reply is still streaming well past line 500 when you look at it.
+      await sleep(150);
+      const chunk = `${i === 0 ? '' : '\n'}${lines.slice(i, i + 10).join('\n')}`;
+      writeEvent(res, messageFrame(header, 'asgard.message.delta', messageId, replyTo, chunk, null));
+    }
+
+    await sleep(60);
+    writeEvent(
+      res,
+      messageFrame(
+        header,
+        'asgard.message.complete',
+        messageId,
+        replyTo,
+        LONG_MESSAGE_REPLY,
+        TEXT_TEMPLATE(LONG_MESSAGE_REPLY),
+      ),
+    );
   }
 
   await sleep(40);
