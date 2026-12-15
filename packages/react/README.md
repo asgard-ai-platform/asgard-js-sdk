@@ -404,6 +404,45 @@ A few `chatbot`-level colors are wired to the SDK's `--asg-color-*` design token
 
 Tokens are injected only when the theme supplies a concrete color — a `#rrggbb` hex, or a non-`var()` border — so the derived surface/border/hover shades can be computed; otherwise the built-in defaults are kept.
 
+#### Typing a theme object
+
+Use the exported `ChatbotTheme` type for the value you pass to `theme`. Every section is optional; the SDK fills in the rest from the annotations and the default theme.
+
+```typescript
+import { Chatbot, ChatbotTheme } from '@asgard-js/react';
+
+const theme: ChatbotTheme = {
+  chatbot: { backgroundColor: '#141414', primaryComponent: { mainColor: '#10b981' } },
+};
+
+<Chatbot config={config} customChannelId={channelId} theme={theme} />;
+```
+
+`ChatbotTheme` is `Partial<AsgardThemeContextValue>`. `AsgardThemeContextValue` is the resolved shape with every section present (see [Theme Interface](#theme-interface)).
+
+#### Theming SDK components outside the Chatbot
+
+The design tokens (`--asg-color-*`, radius, spacing) are set on the Chatbot's root element. A component that you render outside the `<Chatbot>` tree does not get them, and falls back to the built-in light defaults. For example, a `FileExplorerPanel` in your own side panel looks white on a dark page.
+
+Wrap such components in `AsgardThemeScope`. Pass the same theme value that you pass to `<Chatbot>`, so the two surfaces match:
+
+```tsx
+import { AsgardThemeScope, FileExplorerPanel } from '@asgard-js/react';
+
+<AsgardThemeScope theme={theme}>
+  <FileExplorerPanel {...panelProps} />
+</AsgardThemeScope>;
+```
+
+| Prop        | Type            | Description                                               |
+| ----------- | --------------- | --------------------------------------------------------- |
+| `theme`     | `ChatbotTheme`  | Optional. The same shape as the `<Chatbot>` `theme` prop. |
+| `className` | `string`        | Optional. Added to the scope's root element.              |
+| `style`     | `CSSProperties` | Optional. Added to the scope's root element.              |
+| `children`  | `ReactNode`     | The components to theme.                                  |
+
+You do not need `AsgardThemeScope` inside `<Chatbot>`. The Chatbot already sets the tokens there.
+
 ### Theme Interface
 
 > The authoritative, always-current definition is the exported `AsgardThemeContextValue` type (`packages/react/src/context/asgard-theme-context.tsx`). The block below is an illustrative outline of its shape.
@@ -1417,6 +1456,68 @@ renderMessageContent={(props) => {
 }}
 ```
 
+#### Composing a Row from SDK Parts
+
+Use these exports when you change part of a message and want to keep the SDK's look for the rest. The default text template is built from the same parts.
+
+| Export               | What it renders                                                                                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TemplateBox`        | The row shell. `type="user"` puts the row on the right. `type="bot"` also takes `direction: 'horizontal' \| 'vertical'`.                                 |
+| `TemplateBoxContent` | The bot content column: your `children`, then the optional `references` and `quickReplies`. Pass `message` to also get that message's action buttons.    |
+| `BotMessageText`     | The bot text as markdown, with the `botMessage` theme color. It has no bubble. `children` must be a `string`.                                            |
+| `UserMessageText`    | The user bubble, with the `userMessage` theme (background, padding, radius, width limit). `children` is any `ReactNode`, so the text can contain a chip. |
+
+```tsx
+import { BotMessageText, Chatbot, TemplateBox, TemplateBoxContent, UserMessageText } from '@asgard-js/react';
+import { MessageTemplateType } from '@asgard-js/core';
+
+<Chatbot
+  config={config}
+  customChannelId={channelId}
+  renderMessageContent={({ message, renderDefaultContent }) => {
+    if (message.type === 'user' && message.text.startsWith('@sales ')) {
+      return (
+        <TemplateBox type="user" direction="horizontal">
+          <UserMessageText>
+            <span className="mention-chip">@sales</span>
+            {message.text.slice('@sales '.length)}
+          </UserMessageText>
+        </TemplateBox>
+      );
+    }
+
+    if (message.type === 'bot') {
+      const template = message.message.template;
+      const isText = !template || template.type === MessageTemplateType.TEXT;
+      const text = message.isTyping ? message.typingText : message.message.text;
+
+      if (isText && text) {
+        return (
+          <TemplateBox type="bot" direction="horizontal">
+            <TemplateBoxContent
+              message={message}
+              quickReplies={template?.quickReplies}
+              references={template?.references}
+            >
+              <BotMessageText streaming={message.isTyping}>{text}</BotMessageText>
+            </TemplateBoxContent>
+          </TemplateBox>
+        );
+      }
+    }
+
+    return renderDefaultContent();
+  }}
+/>;
+```
+
+A composed row shows only what you put in it. Note these points:
+
+- `BotMessageText` draws a `[NEEDS_INPUT]:` line as a callout (see [Needs-input callout](#needs-input-callout)). Two optional props control the callout:
+  - `streaming`: set it while the text is still arriving. A last line that can still become the marker is then held back, so the raw marker does not appear for a moment.
+  - `answered`: set it when a user message follows this bot message. The callout then shows its "replied" state. The default template gets this value from the exported `isQuestionResolved(messages, messageId)`.
+- The SDK does not show message times. If your row needs a time, render it yourself.
+
 <a id="before-send-message-hook"></a>
 <br/>
 
@@ -1897,6 +1998,46 @@ next message continues the same conversation. See the
 <a id="sourceset-file-explorer"></a>
 <br/>
 
+## Special content in bot text
+
+The SDK draws two kinds of content in bot text differently from plain markdown. Both work in the default template and in a row that you compose with `BotMessageText`.
+
+### Needs-input callout
+
+When the agent needs information from the user before it can continue, it ends its reply with a line such as `[NEEDS_INPUT]: Which month do you want to compare?`. The SDK draws that line as a "Needs your reply" callout instead of printing the marker.
+
+A line is a marker line when it starts with one of these forms (case-insensitive; spaces or tabs before it are allowed):
+
+- `[NEEDS_INPUT]` followed by `:` or `：`
+- `needs input` followed by `:`, `：`, `—`, `–` or `-` (the older form)
+
+These lines are not marker lines:
+
+- A line inside a fenced code block.
+- A marker that is not at the start of the line, for example inside a list item, a quote or bold text.
+
+How the callout looks:
+
+- The text after the marker is rendered as markdown, so links work. If nothing follows the marker, the callout shows only its title.
+- Consecutive marker lines become one callout, with one paragraph per line.
+- When a user message follows the bot message, the callout changes to a neutral "Replied" state. The SDK decides this from the messages, so a reload or a rejoin gives the same result.
+- While the reply streams, a last line that can still become a marker (for example `[NEE`) is held back until it is complete.
+- The callout has `role="note"`, and its accessible name is the title.
+- The colors come from the `--asg-color-*` tokens, so a new primary color also changes the callout.
+
+The titles come from the built-in i18n keys `needsInput.label` ("Needs your reply") and `needsInput.answered` ("Replied"), and follow the `locale` prop.
+
+### File links
+
+Browsers do not open `file://` links from an `http(s)` page. So the SDK does not show a `file:` link as a link. It shows the link text, the path and a copy button (`fileLink.copy` / `fileLink.copied`). When the link text is the URL itself, only the path is shown.
+
+| Link in the bot text              | Path that is shown and copied |
+| --------------------------------- | ----------------------------- |
+| `file://192.168.0.10/share/a.pdf` | `\\192.168.0.10\share\a.pdf`  |
+| `file:///tmp/a.txt`               | `file:///tmp/a.txt`           |
+
+A path on a network share is copied in Windows form, so the user can paste it into File Explorer. Percent-encoded characters in the path are decoded.
+
 ## Sandbox handoff cards
 
 An agent can push cards whose action carries a `sandbox://` URI rather than a browsable URL. They are
@@ -1960,6 +2101,82 @@ const providers = createSandboxFsProviders(client, {
 
 It is read on each call, so one providers instance may outlive a channel switch. See the core README's
 channel-scope section for the endpoint-level contract.
+
+### Placing the panel yourself
+
+By default (`fileExplorer="builtin"`) the Chatbot puts a folder toggle on the header and opens the
+explorer in a right-side aside. To show the explorer somewhere else, turn the built-in one off and render
+`FileExplorerPanel` yourself. Do these steps:
+
+1. Set `fileExplorer="off"` on the Chatbot.
+2. Create a controller with `useFileExplorerController()`. The controller holds the active sandbox, the
+   reveal requests and the per-sandbox view (unfolded folders, selection, open file). If your panel is
+   remounted (for example when the conversation changes), create the controller above that point so
+   the view survives.
+3. Get the `Channel` and the client from the Chatbot `ref` in `onChannelReady`. The panel is outside the
+   Chatbot tree, so `useAsgardContext()` is not available there.
+4. Get the live sandboxes with `useLaunchedSandboxes(channel)`.
+5. Build the fs providers with `createSandboxFsProviders(client, { customChannelId })`.
+6. Send the `open-file` and `open-folder` cards to your controller with `onSandboxOpenFile` and
+   `onSandboxOpenFolder`. Without these callbacks the cards do nothing (see
+   [Sandbox handoff cards](#sandbox-handoff-cards)).
+7. Wrap the panel in `AsgardThemeScope`, so it gets the same theme as the Chatbot.
+
+```tsx
+import { useMemo, useRef, useState } from 'react';
+import { AsgardServiceClient, Channel } from '@asgard-js/core';
+import {
+  AsgardThemeScope,
+  Chatbot,
+  ChatbotRef,
+  FileExplorerPanel,
+  createSandboxFsProviders,
+  useFileExplorerController,
+  useLaunchedSandboxes,
+} from '@asgard-js/react';
+
+function ChatWithFiles({ config, channelId, theme }) {
+  const chatbotRef = useRef<ChatbotRef>(null);
+  const controller = useFileExplorerController();
+  const [channel, setChannel] = useState<Channel | null>(null);
+  const [client, setClient] = useState<AsgardServiceClient | null>(null);
+  const sandboxes = useLaunchedSandboxes(channel);
+
+  const fs = useMemo(
+    () => (client ? createSandboxFsProviders(client, { customChannelId: channelId }) : null),
+    [client, channelId],
+  );
+
+  return (
+    <>
+      <Chatbot
+        ref={chatbotRef}
+        config={config}
+        customChannelId={channelId}
+        theme={theme}
+        fileExplorer="off"
+        onChannelReady={() => {
+          // Runs again when the channel is replaced (for example after a reset).
+          setChannel(chatbotRef.current?.serviceContext?.channel ?? null);
+          setClient(chatbotRef.current?.serviceContext?.client ?? null);
+        }}
+        onSandboxOpenFile={(sandboxName, path) => controller.requestFile(sandboxName, path)}
+        onSandboxOpenFolder={(sandboxName, path) => controller.requestFolder(sandboxName, path)}
+      />
+      {fs && (
+        <AsgardThemeScope theme={theme}>
+          <FileExplorerPanel sandboxes={sandboxes} controller={controller} {...fs} />
+        </AsgardThemeScope>
+      )}
+    </>
+  );
+}
+```
+
+`useLaunchedSandboxes` refetches the channel metadata every 15 seconds and when the tab becomes visible
+again, so a recycled sandbox drops off the list. To change this, pass `{ pollMs, refetchOnVisible }` as the
+second argument (`pollMs: 0` stops the poll). `FileExplorerPanel` also takes `onNudge`, `wakePhase`, `basePath`,
+`onClose` and `chrome` (`'card'` or `'flush'`); see `FileExplorerPanelProps`.
 
 ### Read-only sources
 

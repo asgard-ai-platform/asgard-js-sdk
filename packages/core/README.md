@@ -166,6 +166,36 @@ Pass these `EventType` members (imported from `@asgard-js/core`) as the first ar
 - **`EventType.DONE`** (`asgard.run.done`): Run completion events
 - **`EventType.ERROR`** (`asgard.run.error`): Error events
 
+Each handler receives an `SseResponse`. The event data is in `fact`. The other fields tell you which event
+it is and where it came from:
+
+```typescript
+interface SseResponse<Type extends EventType> {
+  eventType: Type; // the specific event, e.g. EventType.MESSAGE_COMPLETE
+  requestId: string;
+  traceId?: string;
+  namespace: string;
+  botProviderName: string;
+  customChannelId: string;
+  fact: Fact<Type>;
+}
+```
+
+`fact` has one field per event type, for example `messageStart`, `messageDelta` and `messageComplete`. The
+field for the received event holds its data; the type gives `null` for the others. The handler types
+(`MessageEventHandler`, `DoneEventHandler`, …) cover all the events in their group, so read the field with
+`?.`:
+
+```typescript
+import { EventType, MessageEventHandler } from '@asgard-js/core';
+
+const onMessage: MessageEventHandler = response => {
+  if (response.eventType !== EventType.MESSAGE_COMPLETE) return;
+
+  console.log(response.fact.messageComplete?.message.text);
+};
+```
+
 <a id="channel"></a>
 <br/>
 
@@ -346,6 +376,22 @@ Immutable conversation state manager that handles message updates and SSE event 
 - **ConversationThinkingMessage**: Extended-thinking (reasoning) block with `text` and `isThinking`, rendered as a collapsible block separate from the answer (F-001)
 - **ConversationSubagentMessage**: Subagent lifecycle entry with `kind` (`start` / `complete`), `parentToolUseId`, `status`, `summary` (F-012)
 - **ConversationErrorMessage**: Error messages with `error` details
+
+A bot message's content type is in `message.template.type`. Compare it with the `MessageTemplateType` enum
+instead of a string literal:
+
+```typescript
+import { MessageTemplateType } from '@asgard-js/core';
+
+if (botMessage.message.template?.type === MessageTemplateType.TABLE) {
+  // render the table yourself
+}
+```
+
+The values are `TEXT`, `HINT`, `BUTTON`, `IMAGE`, `VIDEO`, `AUDIO`, `LOCATION`, `CAROUSEL`, `CHART`, `TABLE`,
+`ATTACHMENT`, `QUESTION` and `CANVAS`. While a bot message is still streaming (`isTyping` is `true`), its
+text so far is in `typingText`. The React SDK renders `typingText` first and reads the template only after
+that.
 
 #### Example Usage
 
