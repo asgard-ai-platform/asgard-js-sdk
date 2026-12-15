@@ -253,6 +253,12 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
     return;
   }
 
+  if (customChannelId.startsWith('long-message-demo')) {
+    await handleLongMessageMock(res, payload, customChannelId);
+
+    return;
+  }
+
   // F-033 — the feedback demo channels. A plain send gets a short reply; a `[Response Feedback: …]`
   // message gets the interlude the platform's system prompt would produce.
   if (customChannelId.startsWith('message-feedback-demo')) {
@@ -1151,6 +1157,65 @@ async function handleNeedsInputMock(
 
     for (const chunk of chunkText(reply, 2)) {
       await sleep(80);
+      writeEvent(res, messageFrame(header, 'asgard.message.delta', messageId, replyTo, chunk, null));
+    }
+
+    await sleep(60);
+    writeEvent(res, messageFrame(header, 'asgard.message.complete', messageId, replyTo, reply, TEXT_TEMPLATE(reply)));
+  }
+
+  await sleep(40);
+  writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+  res.end();
+}
+
+// asgard-sdk-pm#145 — the long-message demo. The opening turn gets no reply, so the replayed transcript is
+// all the page shows. Any sent message streams a 300-line reply, 10 lines per delta: while it streams the
+// SDK shows every line, and once it completes the message is cut at 200 lines with a "show more" button.
+// A message containing「程式」gets a reply whose code block spans line 200, so the cut lands inside the fence.
+const LONG_MESSAGE_REPLY = Array.from({ length: 300 }, (_, i) => `串流第 ${i + 1} 行`).join('\n');
+
+const LONG_CODE_REPLY = [
+  ...Array.from({ length: 180 }, (_, i) => `說明第 ${i + 1} 行`),
+  '```ts',
+  ...Array.from({ length: 60 }, (_, i) => `const line${i + 1} = ${i + 1};`),
+  '```',
+  ...Array.from({ length: 20 }, (_, i) => `結尾第 ${i + 1} 行`),
+].join('\n');
+
+async function handleLongMessageMock(
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  const header: CommonHeader = {
+    requestId: randomUUID(),
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+  };
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+  });
+
+  writeEvent(res, { ...header, eventType: 'asgard.run.init', fact: { ...emptyFact(), runInit: {} } });
+
+  if (!isOpeningTurn(payload)) {
+    const replyTo = payload.customMessageId ?? '';
+    const messageId = randomUUID();
+    const reply = (payload.text ?? '').includes('程式') ? LONG_CODE_REPLY : LONG_MESSAGE_REPLY;
+    const lines = reply.split('\n');
+
+    await sleep(40);
+    writeEvent(res, messageFrame(header, 'asgard.message.start', messageId, replyTo, '', TEXT_TEMPLATE('')));
+
+    for (let i = 0; i < lines.length; i += 10) {
+      // About 4.5 s in all, so the reply is still streaming past line 200 when you look at it.
+      await sleep(150);
+      const chunk = `${i === 0 ? '' : '\n'}${lines.slice(i, i + 10).join('\n')}`;
       writeEvent(res, messageFrame(header, 'asgard.message.delta', messageId, replyTo, chunk, null));
     }
 

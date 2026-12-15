@@ -114,3 +114,21 @@
     }
   }
 }
+
+// asgard-sdk-pm#145 — "show more" under a bot message cut at `LINE_BATCH` lines. Same look as the thinking
+// block's own "show more".
+.text__more {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--asg-color-primary, #1677ff);
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
