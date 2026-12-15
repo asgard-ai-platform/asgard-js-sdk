@@ -6,7 +6,7 @@ import { DemoWrapper } from '../../components/demo-wrapper';
 import styles from './long-message.module.scss';
 
 // asgard-sdk-pm#145 — a replayed conversation with a broken 20,000-paragraph bot message used to block the
-// main thread for seconds on every mount. The SDK now renders a finished bot text message 500 lines at a
+// main thread for seconds on every mount. The SDK now renders a finished bot text message 200 lines at a
 // time. This route replays such a conversation in both shells and reports the long tasks seen since the
 // last mount, so the cost can be compared before and after the change.
 
@@ -39,9 +39,9 @@ const BROKEN = numbered(20_000, 'court。', '\n\n');
 
 const INIT_MESSAGES: ConversationMessage[] = [
   { type: 'user', messageId: 'u1', text: '幫我整理這週的 PR', time },
-  bot('b1', `這週有 300 行的清單（沒超過上限，整則照舊顯示）：\n\n${numbered(300, '- PR #', '\n')}`),
+  bot('b1', `這週有 150 行的清單（沒超過上限，整則照舊顯示）：\n\n${numbered(150, '- PR #', '\n')}`),
   { type: 'user', messageId: 'u2', text: '再列一次完整的 commit', time },
-  bot('b2', `1,200 行（按兩次「顯示更多」畫完）：\n${numbered(1_200, 'commit', '\n')}`),
+  bot('b2', `500 行（按兩次「顯示更多」畫完）：\n${numbered(500, 'commit', '\n')}`),
   { type: 'user', messageId: 'u3', text: '繼續', time },
   bot('b3', BROKEN),
   { type: 'user', messageId: 'u4', text: '怎麼了？', time },
@@ -97,15 +97,16 @@ export function LongMessageRoute(): ReactNode {
   return (
     <DemoWrapper
       title="Long Bot Message in Batches (asgard-sdk-pm#145)"
-      description="完成的 bot 文字訊息超過 500 行時，SDK 只畫前 500 行，按「顯示更多」每次多畫 500 行。串流中的訊息不截斷。"
+      description="完成的 bot 文字訊息超過 200 行時，SDK 只畫前 200 行，按「顯示更多」每次多畫 200 行。串流中的訊息不截斷。"
     >
       <div className={styles.stack}>
         <div className={styles.legend}>
           <ul>
-            <li>第 1 則：300 行，沒超過上限，沒有按鈕。</li>
-            <li>第 2 則：1,200 行，按兩次「顯示更多」畫完。</li>
+            <li>第 1 則：150 行，沒超過上限，沒有按鈕。</li>
+            <li>第 2 則：500 行，按兩次「顯示更多」畫完。</li>
             <li>第 3 則：壞掉的訊息，20,000 段「court。」（39,999 行）。</li>
-            <li>在輸入框隨便打一句送出：串流一則 600 行的回覆。串流中整則顯示，結束後截在第 500 行。</li>
+            <li>在輸入框隨便打一句送出：串流一則 300 行的回覆。串流中整則顯示，結束後截在第 200 行。</li>
+            <li>打「程式」送出：回覆裡的程式碼區塊跨過第 200 行，截斷點落在程式碼中間。</li>
           </ul>
           <div className={styles.measure}>
             <button type="button" onClick={(): void => setMount(m => ({ key: m.key + 1, since: performance.now() }))}>
