@@ -167,3 +167,5 @@ None — awaiting task selection.
 | `REVIEW-100` | Review: Converge Accepted Tasks Into a Current-State Spec   | —        | ready  | [REVIEW-100-converge-done-tasks-into-spec.md](./REVIEW-100-converge-done-tasks-into-spec.md)             |
 | `BUILD-101`  | Render the [NEEDS_INPUT]: Line as a Callout                 | Normal   | done   | [BUILD-101-needs-input-callout.md](./BUILD-101-needs-input-callout.md)                                   |
 | `REVIEW-101` | Review: Render the [NEEDS_INPUT]: Line as a Callout         | —        | done   | [REVIEW-101-needs-input-callout.md](./REVIEW-101-needs-input-callout.md)                                 |
+| `BUILD-102`  | Render a Very Long Bot Text Message in Batches              | S        | done   | [BUILD-102-long-message-truncation.md](./BUILD-102-long-message-truncation.md)                           |
+| `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
