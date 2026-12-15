@@ -5,7 +5,7 @@
 - Task ID: `REVIEW-102`
 - Status: `done`
 - BUILD Task: `BUILD-102`
-- Reviewed commit: `73787481` (code and demo; reviewed as a working tree on `56fbaf67` before commit, same content)
+- Reviewed commit: `12983732` (200-line limit and scroll fix)
 - Reviewed branch: `jasonluo07/sdk-145-long-message-truncation`
 
 ---
@@ -80,25 +80,29 @@ Vitest for R1–R8, react-demo `/long-message` (port 5100, Chromium 1440×900, f
 
 ### R# Result Matrix
 
-| R#  | Description                                                  | Result | Note                                                                                                                                                     |
-| --- | ------------------------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | Finished message over 500 lines → first 500 + button         | Pass   | Vitest (1,200 lines: line 500 shown, 501 not). Demo: the broken message stops at「court。 250」(paragraph 250 = line 499) in both shells                 |
-| R2  | Each click adds 500 lines; button removed when nothing left  | Pass   | Vitest (701 → 201 → gone). Demo: narrow shell's 1,200-line message, two real clicks, `commit 1200` shown, button gone                                    |
-| R3  | Hidden count in 3 locales; `aria-expanded` / `aria-controls` | Pass   | en-US「Show more (700 lines hidden)」, zh-TW「顯示更多（還有 19,500 行）」, ja-JP「もっと見る（残り 19,500 行）」; `aria-controls` equals the wrapper id |
-| R4  | Streaming message not cut                                    | Pass   | Vitest: 1,200 lines with `streaming` render line 1200, no button                                                                                         |
-| R5  | 500 lines or fewer → output unchanged                        | Pass   | Vitest: one child, same text, no button, no `id`. Demo: the 300-line message has no button                                                               |
-| R6  | Cut only at a line break                                     | Pass   | `line-limit.spec.ts` (long first line kept whole; trailing breaks not counted)                                                                           |
-| R7  | Consumer-composed `BotMessageText` gets R1–R6                | Pass   | All Vitest cases render `BotMessageText` directly, the way a consumer row does                                                                           |
-| R8  | `[NEEDS_INPUT]:` in hidden lines → no callout yet            | Pass   | Vitest: 600 lines + marker → no `role="note"`, no marker text                                                                                            |
-| R9  | 20,000-paragraph replay → no long task over 200 ms           | Pass   | Remount of both shells. Before (original `BotMessageText`): one long task of 2,039 ms / 2,067 ms, 40,015 `<p>`. After: no long task, 515 `<p>`           |
-| R10 | Smoke: build + demo at both widths                           | Pass   | build green; both shells cut the broken message at the same place; 0 console errors besides the mock's expected metadata 404 and router warnings         |
+Re-run on 2026-12-15 after the limit changed to 200 lines and the scroll fix (`R10`) was added.
+
+| R#  | Description                                                  | Result | Note                                                                                                                                                      |
+| --- | ------------------------------------------------------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Finished message over 200 lines → first 200 + button         | Pass   | Vitest (500 lines: line 200 shown, 201 not). Demo: the broken message stops at「court。 100」(paragraph 100 = line 199) in both shells                    |
+| R2  | Each click adds 200 lines; button removed when nothing left  | Pass   | Vitest (300 → 100 → gone). Demo: the 501-line message, two real clicks, `commit 500` shown, button gone                                                   |
+| R3  | Hidden count in 3 locales; `aria-expanded` / `aria-controls` | Pass   | en-US「Show more (300 lines hidden)」, zh-TW「顯示更多（還有 19,800 行）」, ja-JP「もっと見る（残り 19,800 行）」; `aria-controls` equals the wrapper id  |
+| R4  | Streaming message not cut                                    | Pass   | Vitest: 500 lines with `streaming`. Demo: a 300-line reply shows past line 200 with no button while it streams                                            |
+| R5  | 200 lines or fewer → output unchanged                        | Pass   | Vitest: one child, same text, no button, no `id`. Demo: the 150-line list has no button                                                                   |
+| R6  | Cut only at a line break                                     | Pass   | `line-limit.spec.ts`                                                                                                                                      |
+| R7  | Consumer-composed `BotMessageText` gets R1–R6                | Pass   | All Vitest cases render `BotMessageText` directly                                                                                                         |
+| R8  | `[NEEDS_INPUT]:` in hidden lines → no callout yet            | Pass   | Vitest: 300 lines + marker → no `role="note"`                                                                                                             |
+| R9  | 20,000-paragraph replay → no long task over 200 ms           | Pass   | Remount of both shells. Original `BotMessageText`: 4,933 ms and 1,445 ms, about 40,000 `<p>`. This change: no long task (two runs), 207 `<p>`             |
+| R10 | Show more at the bottom keeps the scroll position            | Pass   | `chatbot-body-follow.spec.tsx` 3 cases (the clamp case fails on the old handler). Browser: `scrollTop` 17,762 → 17,762, line 201 at 440 px below line 200 |
+| R11 | Cut inside a code block renders as a code block              | Pass   | Browser: one `<pre>` ending at `const line19`, no raw fence; "還有 62 行" reveals the rest and the closing text                                           |
+| R12 | Smoke: build + demo at both widths                           | Pass   | build green; both shells show「顯示更多（還有 39,799 行）」under the same line                                                                            |
 
 ### §3.1 Acceptance
 
 - [x] All R# in BUILD task `## Coverage` executed (static read + test / browser + boundaries)
 - [x] Each R# marked with explanation
-- [x] Vitest run and passed (core 460 / react 872)
-- [x] Boundaries confirmed: exactly 500 lines, trailing line breaks, empty text, streaming
+- [x] Vitest run and passed (core 460 / react 876)
+- [x] Boundaries confirmed: exactly 200 lines, trailing line breaks, empty text, streaming, cut inside a code block, last message at the bottom
 
 ---
 
@@ -114,8 +118,13 @@ None.
 
 ### Minor (nice to have)
 
-1. **The hidden count is in source lines, not paragraphs.** The broken message has blank lines between paragraphs, so the button reads「還有 39,499 行」while about 19,750 paragraphs are hidden. It matches the BUILD's definition of a line (R3). Counting what the reader sees would need the markdown parse this change avoids. Recorded as a known limit in BUILD-102.
-2. **The demo's wide shell has a fixed 640px height.** Nothing above the route bounds its height. With `flex: 1` the full-bleed shell grew to the height of its 40,000-line thread (30,512px). The route now sets `.wideBox { height: 640px }`. The `needs-input` route uses the old rule but holds short messages, so it does not show the problem.
+1. **The hidden count is in source lines, not paragraphs.** The broken message reads「還有 39,799 行」while about 19,900 paragraphs are hidden. Recorded as a known limit in BUILD-102.
+2. **The demo's wide shell has a fixed 640px height.** Nothing above the route bounds its height, so a full-bleed shell holding a 40,000-line message grew to 30,512px. The route sets `.wideBox { height: 640px }`.
+3. **Streaming replies are not followed in the demo.** After you send a message, the thread stays at your message instead of following the reply. This happens with and without this change; it is not in this task's scope.
+
+### Found and fixed in this cycle
+
+- **"Show more" on the last message scrolled the new lines out of view** (now `R10`). Turning following off on click was not enough: removing the button shrank the message for one render, the browser clamped `scrollTop`, and the scroll handler read the clamp as "back at the bottom". `handleScroll` now resumes following only when the view moves down to the bottom.
 
 ---
 
@@ -124,3 +133,4 @@ None.
 - 2026-12-15: REVIEW task created, paired with BUILD-102 (Status: `draft`).
 - 2026-12-15: BUILD-102 done (Status: `draft → ready`).
 - 2026-12-15: §1 complete — 19 ✅ / 0 ❌; §3 complete — R1–R10 Pass; 0 BLOCKERs (Status: `ready → done`).
+- 2026-12-15: Re-reviewed after the 200-line change and the scroll fix. §1 unchanged (0 ❌; `chatbot-body.tsx` added to scope, no grep hits); §3 R1–R12 Pass; 0 BLOCKERs.
