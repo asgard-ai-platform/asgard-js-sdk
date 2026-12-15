@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import classes from './text-template.module.scss';
 import { useAsgardThemeContext } from '../../../context/asgard-theme-context';
 import { useAsgardTemplateContext } from '../../../context/asgard-template-context';
+import { useAsgardContext } from '../../../context/asgard-service-context';
 import { t } from '../../../i18n';
 import { LINE_BATCH, limitLines } from './line-limit';
 import { StreamdownClient } from './streamdown-client';
@@ -39,7 +40,8 @@ export interface BotMessageTextProps {
  * A finished message longer than `LINE_BATCH` lines renders that many lines plus a "show more" button that adds
  * the next batch (asgard-sdk-pm#145): drawing tens of thousands of sibling paragraphs at once blocks the main
  * thread for seconds. A streaming message is never cut. A `[NEEDS_INPUT]:` line in the hidden part becomes a
- * callout only once it is revealed.
+ * callout only once it is revealed. "Show more" first stops the thread from following the latest message:
+ * otherwise, with the thread at the bottom, the growth would scroll the newly shown lines out of view.
  */
 export function BotMessageText({
   children,
@@ -49,6 +51,7 @@ export function BotMessageText({
 }: BotMessageTextProps): ReactNode {
   const theme = useAsgardThemeContext();
   const { locale = 'en-US' } = useAsgardTemplateContext();
+  const { setFollowingLatest } = useAsgardContext();
   const [visibleLines, setVisibleLines] = useState<number>(LINE_BATCH);
   const textId = useId();
 
@@ -87,7 +90,10 @@ export function BotMessageText({
         <button
           type="button"
           className={classes.text__more}
-          onClick={() => setVisibleLines(prev => prev + LINE_BATCH)}
+          onClick={() => {
+            setFollowingLatest(false);
+            setVisibleLines(prev => prev + LINE_BATCH);
+          }}
           aria-expanded={false}
           aria-controls={textId}
         >

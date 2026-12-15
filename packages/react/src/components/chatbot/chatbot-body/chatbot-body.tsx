@@ -160,14 +160,27 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
     const scrollContainer = scrollContainerRef.current;
     if (!scrollContainer) return;
 
+    let lastScrollTop = scrollContainer.scrollTop;
+
     function handleScroll(): void {
       if (!scrollContainer) return;
 
       const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
       const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+      const movedUp = scrollTop < lastScrollTop;
 
-      // 距離底部 <= 50px → 跟隨，> 50px → 不跟隨
-      setFollowingLatest(distanceFromBottom <= BOTTOM_THRESHOLD);
+      lastScrollTop = scrollTop;
+
+      // 距離底部 > 50px → 不跟隨；<= 50px 且是往下捲到的 → 跟隨。
+      // asgard-sdk-pm#145 — a near-bottom position reached by moving *up* is the browser clamping scrollTop
+      // after the content shrank, not the user returning to the bottom. Expanding the last message shrinks it
+      // for one render (its show-more button goes before the new lines are painted); treating that clamp as
+      // "back at the bottom" turned following on again and scrolled the new lines out of view.
+      if (distanceFromBottom > BOTTOM_THRESHOLD) {
+        setFollowingLatest(false);
+      } else if (!movedUp) {
+        setFollowingLatest(true);
+      }
     }
 
     scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
