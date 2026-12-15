@@ -67,6 +67,7 @@ import { ChatHeaderRoute } from './routes/chat-header';
 import { ComposerRoute } from './routes/composer';
 import { PromptSuggestionRoute } from './routes/prompt-suggestion';
 import { NeedsInputRoute } from './routes/needs-input';
+import { LongMessageRoute } from './routes/long-message';
 import { DeleteChannelRoute } from './routes/delete-channel';
 import { ClearChannelRoute } from './routes/clear-channel';
 import { AttachmentRejoinRoute } from './routes/attachment-rejoin';
@@ -153,6 +154,7 @@ export function App(): React.ReactElement {
         <Route path="/composer" element={<ComposerRoute />} />
         <Route path="/prompt-suggestion" element={<PromptSuggestionRoute />} />
         <Route path="/needs-input" element={<NeedsInputRoute />} />
+        <Route path="/long-message" element={<LongMessageRoute />} />
         <Route path="/delete-channel" element={<DeleteChannelRoute />} />
         <Route path="/clear-channel" element={<ClearChannelRoute />} />
         <Route path="/join-init" element={<JoinInitRoute />} />
