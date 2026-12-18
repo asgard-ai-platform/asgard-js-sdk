@@ -77,6 +77,13 @@ npm run test:packages
 that directory (prettier 2 does not read `.gitignore`). Running `format:check` after a typecheck in the same
 working tree therefore fails on those build outputs, not on your code — delete `packages/core/out-tsc/` first.
 
+`npm run typecheck` can also put an old `packages/core/dist` back. The core `typecheck` target inherits the
+default Nx `outputs` of `@nx/js/typescript`, which match `{projectRoot}/**/*.js` and `*.d.ts`. That includes
+`dist/index.js`, which only `build` writes. On a cache hit, Nx restores the old bundle there, and the Vitest
+run of `@asgard-js/react` resolves `@asgard-js/core` to that `dist`. So after a change in core, run `build:core`
+after `typecheck` (the order above) before you trust the react tests. The real fix, an `outputs` override for `typecheck`
+in `nx.json`, has not been made yet.
+
 ## Tech Stack
 
 - **Language**: TypeScript 5 (strict mode; no `any`, explicit return types, explicit type exports at module boundaries)
