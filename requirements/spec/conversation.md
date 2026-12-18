@@ -32,6 +32,7 @@
 | CONVO-44 | 訊息、思考、畫布各有一組 start／delta／complete handler，寫法幾乎一樣。不要抽成共用。 | 刻意的行為 | 每一組有自己的終態判斷（`isTerminalBot`、`isTerminalThinking`、`isTerminalCanvas`），complete 的規則也不同：畫布的 complete 取代累積的內容；沒有畫布 template 或 HTML 是空的時，刪掉整張卡。抽成共用會把這些差異藏起來。tool-call 的 start 與 complete 也照同樣的寫法。 | 原 BUILD-055、REVIEW-055 |
 | CONVO-45 | 畫布卡的外框（`canvas-template.module.scss` 的 `.card`）自己宣告 `color`。不要拿掉這個宣告。 | 刻意的行為 | 這是跨檔案的約束。`resolve-canvas-theme.ts` 讀外框的 computed `color` 當畫布的前景色 `--canvas-fg`。少了這個宣告，外框會繼承瀏覽器預設的黑色，深色主題下畫布變成黑字配深底（實測對比 1.3:1）。背景色從外框往上找第一個不是 `transparent`、也不是 `rgba(0, 0, 0, 0)` 的值，半透明也算。外框用 `--asg-color-surface` 宣告了自己的背景色。只要這個 token 不是那兩個值，搜尋就停在外框。 | 原 BUILD-056、REVIEW-056 |
 | CONVO-46 | 畫布超過高度上限（預設 520px）時，捲動發生在 iframe 自己的文件裡。卡片 `.body` 的 `overflow: auto` 不會啟動。 | 理由 | `.body` 的高度被夾在上限值，iframe 撐滿 `.body`（`height: 100%`），所以 `.body` 的內容不會超出它自己。超出的部分在 iframe 的文件裡捲動。要改捲動行為，要改 iframe 裡的文件，改 `.body` 沒有作用。 | 原 BUILD-056、REVIEW-056 |
+| CONVO-54 | 機器人訊息的 `complete` 不套終態防護。同一則訊息再收到 `complete` 時，SDK 用新的 frame 重建這則訊息，只保留已有的評價。不要在 `onMessageComplete` 加上 start、delta 那種「已完成就忽略」的判斷。 | 理由 | `complete` 是自足、權威的終態（F-011〈Description〉的設計原則）：frame 本身帶完整的文字與 template，所以重複的 `complete` 會得到同樣的結果。終態防護只擋遲到的 start 與 delta，因為只有它們會把完成的訊息打回輸入中。評價不在 frame 裡，所以要另外保留（`conversation.ts` 裡 F-033 的註解）。原本的 BUILD-001 寫「重複的 complete 會被忽略」，跟程式不符，以本條為準。 | 原 BUILD-001（asgard-ai-platform/asgard-sdk-pm#11） |
 
 ## 跟 PM 不一致的地方
 
