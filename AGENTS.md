@@ -81,7 +81,8 @@ working tree therefore fails on those build outputs, not on your code — delete
 default Nx `outputs` of `@nx/js/typescript`, which match `{projectRoot}/**/*.js` and `*.d.ts`. That includes
 `dist/index.js`, which only `build` writes. On a cache hit, Nx restores the old bundle there, and the Vitest
 run of `@asgard-js/react` resolves `@asgard-js/core` to that `dist`. So after a change in core, run `build:core`
-after `typecheck` (the order above) before you trust the react tests.
+after `typecheck` (the order above) before you trust the react tests. The real fix, an `outputs` override for `typecheck`
+in `nx.json`, has not been made yet.
 
 ## Tech Stack
 
