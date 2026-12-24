@@ -156,3 +156,5 @@ None — awaiting task selection.
 | `REVIEW-101` | Review: Render the [NEEDS_INPUT]: Line as a Callout         | —        | done   | [REVIEW-101-needs-input-callout.md](./REVIEW-101-needs-input-callout.md)                                 |
 | `BUILD-102`  | Render a Very Long Bot Text Message in Batches              | S        | done   | [BUILD-102-long-message-truncation.md](./BUILD-102-long-message-truncation.md)                           |
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
+| `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
+| `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |

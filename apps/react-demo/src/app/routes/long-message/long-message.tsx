@@ -46,6 +46,8 @@ const INIT_MESSAGES: ConversationMessage[] = [
   bot('b3', BROKEN),
   { type: 'user', messageId: 'u4', text: '怎麼了？', time },
   bot('b4', '抱歉，上一則回覆出錯了。'),
+  { type: 'user', messageId: 'u5', text: '列出這次要上線的項目', time },
+  bot('b5', `這次要上線的項目：\n${numbered(450, '項目', '\n')}\n[NEEDS_INPUT]: 要先上哪一區？\n以上是全部項目。`),
 ];
 
 const WIDE_THEME = { chatbot: { width: '100%', height: '100%' } };
@@ -107,6 +109,14 @@ export function LongMessageRoute(): ReactNode {
             <li>第 3 則：壞掉的訊息，20,000 段「court。」（39,999 行）。</li>
             <li>在輸入框隨便打一句送出：串流一則 300 行的回覆。串流中整則顯示，結束後截在第 200 行。</li>
             <li>打「程式」送出：回覆裡的程式碼區塊跨過第 200 行，截斷點落在程式碼中間。</li>
+            <li>
+              最後一則：[NEEDS_INPUT]: 在第 452
+              行。還沒畫到那一行時，「需要你回覆」在按鈕下面；按兩次「顯示更多」後回到原位。
+            </li>
+            <li>
+              打「確認」送出：串流一則 [NEEDS_INPUT]: 在最後一行的長回覆。打「範例」送出：跨過第 200
+              行的程式碼區塊裡也有一個標記，那個不算。
+            </li>
           </ul>
           <div className={styles.measure}>
             <button type="button" onClick={(): void => setMount(m => ({ key: m.key + 1, since: performance.now() }))}>

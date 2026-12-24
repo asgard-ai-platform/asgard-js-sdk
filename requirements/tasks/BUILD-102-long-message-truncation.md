@@ -64,6 +64,7 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 - `R6` The system shall cut the message only at a line break, and shall not cut inside a line. → T1, T4
 - `R7` When a consumer renders its own message row with `BotMessageText`, the system shall apply R1–R6 there too. → T2
 - `R8` When the cut falls before a `[NEEDS_INPUT]:` line, the system shall not render that callout until the user reveals that line with "show more". → T2, T4
+  - 已由 [BUILD-103](./BUILD-103-needs-input-below-show-more.md)（asgard-sdk-pm#148）取代：提示框改為出現在「顯示更多」按鈕下面。
 - `R9` When a replayed conversation contains a bot text message of 20,000 lines, the system shall mount the thread without a long task over 200 ms caused by that message. → T5
 - `R10` When the user clicks "show more" while the thread is scrolled to the bottom, the system shall keep the thread at its current scroll position, so the newly shown lines appear below the place of the button. → T7
 - `R11` When the cut falls inside a fenced code block, the system shall render the shown part as a code block, not as raw fence text. → T8

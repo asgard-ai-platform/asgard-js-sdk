@@ -1183,6 +1183,25 @@ const LONG_CODE_REPLY = [
   ...Array.from({ length: 20 }, (_, i) => `結尾第 ${i + 1} 行`),
 ].join('\n');
 
+// asgard-sdk-pm#148 — a marker below the cut. The first reply ends on one; the second also has one inside a code
+// block that opens before line 200, which must not become a callout.
+const LONG_NEEDS_INPUT_REPLY = `${LONG_MESSAGE_REPLY}\n[NEEDS_INPUT]: 要用「下單日」還是「出貨日」計算？`;
+
+const LONG_FENCED_MARKER_REPLY = [
+  ...Array.from({ length: 180 }, (_, i) => `說明第 ${i + 1} 行`),
+  '```text',
+  ...Array.from({ length: 40 }, (_, i) => `範例第 ${i + 1} 行`),
+  '[NEEDS_INPUT]: 這是範例，不是提示框',
+  '```',
+  '[NEEDS_INPUT]: 只有這一行是提示框',
+].join('\n');
+
+const LONG_REPLIES: { keyword: string; reply: string }[] = [
+  { keyword: '程式', reply: LONG_CODE_REPLY },
+  { keyword: '確認', reply: LONG_NEEDS_INPUT_REPLY },
+  { keyword: '範例', reply: LONG_FENCED_MARKER_REPLY },
+];
+
 async function handleLongMessageMock(
   res: ServerResponse,
   payload: ParsedPayload,
@@ -1206,7 +1225,7 @@ async function handleLongMessageMock(
   if (!isOpeningTurn(payload)) {
     const replyTo = payload.customMessageId ?? '';
     const messageId = randomUUID();
-    const reply = (payload.text ?? '').includes('程式') ? LONG_CODE_REPLY : LONG_MESSAGE_REPLY;
+    const reply = LONG_REPLIES.find(r => (payload.text ?? '').includes(r.keyword))?.reply ?? LONG_MESSAGE_REPLY;
     const lines = reply.split('\n');
 
     await sleep(40);
