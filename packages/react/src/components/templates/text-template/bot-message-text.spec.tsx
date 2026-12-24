@@ -177,11 +177,84 @@ describe('BotMessageText — a very long message renders in batches (asgard-sdk-
   ] as const)('localizes the button in %s', (locale, label) => {
     expect(render({ children: lines(20_000) }, locale).querySelector('button')?.textContent).toBe(label);
   });
+});
 
-  it('does not draw a [NEEDS_INPUT]: callout that falls in the hidden lines', () => {
+describe('BotMessageText — a [NEEDS_INPUT]: line below the cut (asgard-sdk-pm#148)', () => {
+  afterEach(cleanup);
+
+  // What the reader meets from top to bottom, as short names.
+  function order(root: HTMLElement): string[] {
+    return Array.from(root.childNodes, node => {
+      if (!(node instanceof HTMLElement)) return 'markdown';
+
+      if (node.tagName === 'BUTTON') return 'more';
+
+      return node.getAttribute('role') === 'note' ? 'callout' : 'markdown';
+    });
+  }
+
+  it('draws the callout below the button while its line is hidden', () => {
     const root = render({ children: `${lines(300)}\n[NEEDS_INPUT]: 請確認` });
 
-    expect(root.querySelector('[role="note"]')).toBeNull();
+    expect(order(root)).toEqual(['markdown', 'more', 'callout']);
+    expect(root.querySelector('[role="note"]')?.textContent).toBe('Needs your reply請確認');
     expect(root.textContent).not.toContain('NEEDS_INPUT');
+    expect(root.textContent).not.toContain('court。 201');
+    expect(root.querySelector('button')?.textContent).toBe('Show more (101 lines hidden)');
+  });
+
+  it('keeps a callout in the shown lines in place, above the button', () => {
+    const root = render({ children: `[NEEDS_INPUT]: 請確認\n${lines(300)}` });
+
+    expect(order(root)).toEqual(['callout', 'markdown', 'more']);
+  });
+
+  it('moves the callout back to its own line once that line is shown, never drawing it twice', () => {
+    const { container } = mount(
+      <BotMessageText>{`${lines(450)}\n[NEEDS_INPUT]: 請確認\n${lines(300, 'after')}`}</BotMessageText>,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    const seen = [order(root)];
+
+    while (screen.queryByRole('button')) {
+      fireEvent.click(screen.getByRole('button'));
+      seen.push(order(root));
+      expect(root.textContent).not.toContain('NEEDS_INPUT');
+    }
+
+    expect(seen).toEqual([
+      ['markdown', 'more', 'callout'],
+      ['markdown', 'more', 'callout'],
+      ['markdown', 'callout', 'markdown', 'more'],
+      ['markdown', 'callout', 'markdown'],
+    ]);
+  });
+
+  it('splits markers on both sides of the cut: the shown one in place, the hidden one below the button', () => {
+    const root = render({ children: `${lines(199)}\n[NEEDS_INPUT]: 第一件事\n[NEEDS_INPUT]: 第二件事` });
+    const notes = Array.from(root.querySelectorAll('[role="note"]'), note => note.textContent);
+
+    expect(order(root)).toEqual(['markdown', 'callout', 'more', 'callout']);
+    expect(notes).toEqual(['Needs your reply第一件事', 'Needs your reply第二件事']);
+  });
+
+  it('ignores a hidden marker inside a code block that opened in the shown lines', () => {
+    const root = render({
+      children: `${lines(190)}\n\`\`\`text\n${lines(50, 'code')}\n[NEEDS_INPUT]: 範例\n\`\`\`\n結束`,
+    });
+
+    expect(order(root)).toEqual(['markdown', 'more']);
+  });
+
+  it('shows the replied state on a hidden callout too', () => {
+    const root = render({ children: `${lines(300)}\n[NEEDS_INPUT]: 請確認`, answered: true });
+
+    expect(root.querySelector('[role="note"]')?.getAttribute('aria-label')).toBe('Replied');
+  });
+
+  it('draws the callout in place while the message streams', () => {
+    const root = render({ children: `${lines(300)}\n[NEEDS_INPUT]: 請確認`, streaming: true });
+
+    expect(order(root)).toEqual(['markdown', 'callout']);
   });
 });

@@ -20,6 +20,11 @@ export type NeedsInputSegment = { kind: 'markdown'; text: string } | { kind: 'ne
 export interface SplitNeedsInputOptions {
   /** The text is still streaming: hold back a last line that could still turn into a marker (spec §4). */
   streaming?: boolean;
+  /**
+   * Leave out the lines before this zero-based index. They are still read for code fences, so a marker inside
+   * a block that opened before this line does not count. Defaults to 0, the whole text.
+   */
+  fromLine?: number;
 }
 
 /**
@@ -100,8 +105,12 @@ export function splitNeedsInput(text: string, options: SplitNeedsInputOptions = 
     markdown = [];
   };
 
-  for (const line of source.split('\n')) {
-    const marker = inFence(line) ? null : MARKER_LINE.exec(line);
+  for (const [index, line] of source.split('\n').entries()) {
+    const fenced = inFence(line);
+
+    if (index < (options.fromLine ?? 0)) continue;
+
+    const marker = fenced ? null : MARKER_LINE.exec(line);
 
     if (!marker) {
       markdown.push(line);

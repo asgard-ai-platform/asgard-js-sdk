@@ -131,4 +131,11 @@
   &:hover {
     text-decoration: underline;
   }
+
+  // The segmented layout is a flex column with a 12px gap: keep the button at its own width on the left, and
+  // as close to the text as in a message without a callout.
+  .text--segmented > & {
+    align-self: flex-start;
+    margin-top: -8px;
+  }
 }

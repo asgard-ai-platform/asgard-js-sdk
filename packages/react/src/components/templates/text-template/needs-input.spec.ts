@@ -111,3 +111,20 @@ describe('streaming hold-back (spec §4)', () => {
     ]);
   });
 });
+
+describe('splitNeedsInput — fromLine (asgard-sdk-pm#148)', () => {
+  it('returns only what starts at the given line', () => {
+    expect(splitNeedsInput('[NEEDS_INPUT]: a\ntext\n[NEEDS_INPUT]: b', { fromLine: 1 })).toEqual([
+      { kind: 'markdown', text: 'text' },
+      { kind: 'needs-input', text: 'b' },
+    ]);
+  });
+
+  it('still counts a code fence that opened before that line', () => {
+    const text = '```\ncode\n[NEEDS_INPUT]: sample\n```\n[NEEDS_INPUT]: real';
+
+    expect(splitNeedsInput(text, { fromLine: 1 }).filter(segment => segment.kind === 'needs-input')).toEqual([
+      { kind: 'needs-input', text: 'real' },
+    ]);
+  });
+});
