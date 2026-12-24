@@ -123,7 +123,9 @@ export function splitNeedsInput(text: string, options: SplitNeedsInputOptions = 
     const previous = segments[segments.length - 1];
 
     if (previous?.kind === 'needs-input') {
-      previous.text = [previous.text, said].filter(Boolean).join('\n\n');
+      // Concatenation, not `join`: `join` copies the whole text for every line, which adds up to hundreds of
+      // milliseconds when a broken message repeats the marker thousands of times.
+      previous.text = previous.text && said ? `${previous.text}\n\n${said}` : previous.text || said;
     } else {
       segments.push({ kind: 'needs-input', text: said });
     }

@@ -238,6 +238,21 @@ describe('BotMessageText — a [NEEDS_INPUT]: line below the cut (asgard-sdk-pm#
     expect(notes).toEqual(['Needs your reply第一件事', 'Needs your reply第二件事']);
   });
 
+  it('limits hidden callouts to one batch of lines when a broken message repeats the marker', () => {
+    const repeated = render({ children: `${lines(200)}\n${lines(20_000, '[NEEDS_INPUT]: ask')}` });
+    const separate = render({
+      children: `${lines(200)}\n${Array.from({ length: 5_000 }, (_, i) => `text\n[NEEDS_INPUT]: ask ${i + 1}`).join(
+        '\n',
+      )}`,
+    });
+
+    // Prompts in one callout are joined by a blank line, so 200 lines hold 100 of them.
+    expect(order(repeated)).toEqual(['markdown', 'more', 'callout']);
+    expect(repeated.textContent).toContain('ask 100');
+    expect(repeated.textContent).not.toContain('ask 101');
+    expect(separate.querySelectorAll('[role="note"]')).toHaveLength(200);
+  });
+
   it('ignores a hidden marker inside a code block that opened in the shown lines', () => {
     const root = render({
       children: `${lines(190)}\n\`\`\`text\n${lines(50, 'code')}\n[NEEDS_INPUT]: 範例\n\`\`\`\n結束`,

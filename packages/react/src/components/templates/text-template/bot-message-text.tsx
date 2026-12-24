@@ -7,7 +7,7 @@ import { useAsgardContext } from '../../../context/asgard-service-context';
 import { t } from '../../../i18n';
 import { LINE_BATCH, limitLines } from './line-limit';
 import { StreamdownClient } from './streamdown-client';
-import { holdBackPendingMarker, splitNeedsInput } from './needs-input';
+import { holdBackPendingMarker, splitNeedsInput, type NeedsInputSegment } from './needs-input';
 import { NeedsInputCallout } from './needs-input-callout';
 
 export interface BotMessageTextProps {
@@ -24,6 +24,27 @@ export interface BotMessageTextProps {
    * state. Omitted means not replied yet.
    */
   answered?: boolean;
+}
+
+/**
+ * Keeps the first `LINE_BATCH` lines of callout text. Callouts below the cut are drawn before their lines are
+ * revealed, so without a limit a broken message that repeats the marker thousands of times would block the main
+ * thread again. The rest stays hidden and appears as "show more" moves the cut down.
+ */
+function limitCallouts(callouts: NeedsInputSegment[]): NeedsInputSegment[] {
+  const kept: NeedsInputSegment[] = [];
+  let linesLeft = LINE_BATCH;
+
+  for (const callout of callouts) {
+    if (linesLeft <= 0) break;
+
+    const { text } = limitLines(callout.text, linesLeft);
+
+    kept.push({ ...callout, text });
+    linesLeft -= text.split('\n').length;
+  }
+
+  return kept;
 }
 
 /**
@@ -70,7 +91,9 @@ export function BotMessageText({
   const hiddenCallouts = useMemo(
     () =>
       hiddenLines > 0
-        ? splitNeedsInput(children, { fromLine: visibleLines }).filter(segment => segment.kind === 'needs-input')
+        ? limitCallouts(
+            splitNeedsInput(children, { fromLine: visibleLines }).filter(segment => segment.kind === 'needs-input'),
+          )
         : [],
     [children, hiddenLines, visibleLines],
   );
