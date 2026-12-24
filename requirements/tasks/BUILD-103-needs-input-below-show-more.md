@@ -53,6 +53,7 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 - `R5` When a marker below the cut is inside a fenced code block, the system shall not draw a callout for it, including when the block opened above the cut. → T1
 - `R6` When a cut message has a callout, the "show more" button shall keep its own width, its left alignment and its 4px distance from the text. → T3
 - `R7` When a replayed conversation contains a bot text message of 20,000 paragraphs, the system shall still mount the thread without a long task over 200 ms caused by that message. → T4
+- `R9` When the hidden part contains more than 200 lines of callout text, the system shall draw only the first 200 lines below the button; the rest shall appear as the user clicks "show more". Mounting such a message with 20,000 marker lines shall not cause a long task over 200 ms. → T6
 - `R8` (Smoke check) When the developer runs `npm run build:core && npm run build:react` and walks `/long-message` (`npm run serve:react-demo -- -- --port 5100`) in the full-bleed and the 375×640 shell, the system shall show R1–R7 with no build errors. → T5
 
 ---
@@ -63,6 +64,7 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 - [x] T2 (R1–R4): `BotMessageText` — 從整則訊息取出截斷點之後的提示框，畫在按鈕下面。改寫 `bot-message-text.spec.tsx` 中與本票相反的測試，並補案例。
 - [x] T3 (R6): `text-template.module.scss` — 有提示框的訊息是直向 flex 版面。設定按鈕靠左，並抵銷多出的間距。
 - [x] T4 (R7): 在 `/long-message` 重新掛上兩個 Chatbot，讀 long task。
+- [x] T6 (R9): `BotMessageText` — 截斷點之後的提示框最多畫 200 行（`LINE_BATCH`）。`splitNeedsInput` 合併連續標記行時改用字串串接，避免每一行都複製整段文字。
 - [x] T5-1: `npm run lint:packages` + `npm run format:check` + `npm run typecheck` + `npm run build:core && npm run build:react` + `npm run test:packages`
 - [x] T5 (R8): demo 加三個案例：重播的長訊息、輸入「確認」的串流回覆、輸入「範例」的程式碼區塊回覆。在兩個寬度走過。
 
@@ -70,7 +72,7 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 
 ## Coverage
 
-Use Cases: `R1`–`R8` — all verified. See `REVIEW-103`.
+Use Cases: `R1`–`R9` — all verified. See `REVIEW-103`.
 
 Files:
 
@@ -82,7 +84,7 @@ Files:
 **Known limits**:
 
 - 按鈕上的行數仍包含 `[NEEDS_INPUT]:` 那一行，即使它的提示框已經畫在按鈕下面。
-- 提示框的內容不截斷。如果截斷點之後有大量連續的標記行，SDK 會一次畫出全部。
+- 截斷點之後的提示框超過 200 行時，畫面沒有另外說明還有更多提示。使用者按「顯示更多」才會看到。
 
 ---
 
@@ -90,3 +92,4 @@ Files:
 
 - 2026-12-24: BUILD task created from https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/148. The user had already approved the scope and the start (Status: `draft → in-progress`).
 - 2026-12-24: All R# verified; lint, typecheck, build and tests green (Status: `in-progress → done`).
+- 2026-12-24: Added `R9` at the user's request. All checks run again and green.
