@@ -8,8 +8,12 @@ import { AsgardTemplateContextProvider } from '../../../context/asgard-template-
 import type { Locale } from '../../../i18n';
 import { BotMessageText, type BotMessageTextProps } from './bot-message-text';
 
-// Streamdown loads in an effect, so static markup shows each markdown piece as its raw text — enough to
-// check which pieces render, in what order, and inside which wrapper.
+// Each markdown piece shows as its raw text — enough to check which pieces render, in what order, and inside
+// which wrapper.
+vi.mock('./streamdown-client', () => ({
+  StreamdownClient: ({ children }: { children: string }): ReactNode => children,
+}));
+
 function render(props: BotMessageTextProps, locale: Locale = 'en-US'): HTMLElement {
   const host = document.createElement('div');
 
