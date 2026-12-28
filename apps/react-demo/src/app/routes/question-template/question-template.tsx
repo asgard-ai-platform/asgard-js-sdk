@@ -24,7 +24,7 @@ const INIT_MESSAGES: ConversationMessage[] = [
     typingText: null,
     message: {
       messageId: 'q-intro',
-      text: '哈囉，我可以幫你決定技術選型。打「問我」給你一張表單，「一題」給單題版，「長」給極端長度版。',
+      text: '哈囉，我可以幫你決定技術選型。打「問我」給你一張表單，「一題」給單題版，「長」給極端長度版，「慢」給晚結束的版本。',
     } as never,
     time: new Date(),
     raw: '',
@@ -34,6 +34,10 @@ const INIT_MESSAGES: ConversationMessage[] = [
 const SCRIPTS: { label: string; hint: string }[] = [
   { label: '打「問我」', hint: '兩題卡：單選（圓框）+ 複選（方框），每題都有「其他」自由輸入出口（R1–R3）' },
   { label: '打「一題」', hint: '單題卡 —— 最小的卡片，用來看送出鈕的 disabled 條件（R4）' },
+  {
+    label: '打「慢」',
+    hint: '單題卡，卡片出現後約 10 秒 run 才結束 —— 期間可以先選，送出鈕停用並說明原因（BUG-016）',
+  },
   { label: '打「長」', hint: '極長的題目與選項字串 —— 應該換行，不可以把版面推開或水平溢出（R14）' },
   { label: '卡片出現後改打別的字', hint: '不理表單直接打字：卡片會收折成一行摘要（R9 / UC-050）' },
 ];
@@ -55,7 +59,7 @@ export function QuestionTemplateRoute(): ReactNode {
     >
       <div className={styles.stack}>
         <div className={styles.legend}>
-          <div className={styles.legend__title}>四個腳本（打字內容決定走哪一條）</div>
+          <div className={styles.legend__title}>五個腳本（打字內容決定走哪一條）</div>
           <ul className={styles.scripts}>
             {SCRIPTS.map(script => (
               <li key={script.label}>
