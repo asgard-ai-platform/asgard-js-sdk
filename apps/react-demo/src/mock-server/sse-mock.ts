@@ -943,7 +943,11 @@ async function handleQuestionCardMock(
   const text = payload.text ?? '';
   const wantsCard =
     text.trim() !== '' &&
-    (text.includes('問') || text.includes('一題') || text.includes('長') || text.toLowerCase().includes('ask'));
+    (text.includes('問') ||
+      text.includes('一題') ||
+      text.includes('長') ||
+      text.includes('慢') ||
+      text.toLowerCase().includes('ask'));
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -958,7 +962,7 @@ async function handleQuestionCardMock(
     // Plain reply — this is the path that resolves an earlier card by typing something else (UC-050).
     const reply =
       text.trim() === ''
-        ? '哈囉，我可以幫你決定技術選型。打「問我」會給你一張表單，打「一題」給單題版，打「長」給極端長度版。'
+        ? '哈囉，我可以幫你決定技術選型。打「問我」會給你一張表單，打「一題」給單題版，打「長」給極端長度版，打「慢」給晚結束的版本。'
         : '收到，我先照你說的做，不另外問了。';
 
     writeEvent(
@@ -972,11 +976,12 @@ async function handleQuestionCardMock(
     return;
   }
 
-  const questions = text.includes('一題')
-    ? QUESTION_CARD_SINGLE
-    : text.includes('長')
-    ? QUESTION_CARD_LONG
-    : QUESTION_CARD;
+  const questions =
+    text.includes('一題') || text.includes('慢')
+      ? QUESTION_CARD_SINGLE
+      : text.includes('長')
+      ? QUESTION_CARD_LONG
+      : QUESTION_CARD;
 
   // The agent's own words come first, then the card as a separate message — mirroring the backend,
   // where the card is published alongside the turn's closing remark.
@@ -997,8 +1002,9 @@ async function handleQuestionCardMock(
     }),
   );
 
-  // The run ends right here: nobody is waiting for an answer (that is the whole point of F-029).
-  await sleep(60);
+  // The run does not wait for an answer (that is the whole point of F-029), but it can outlive the card.
+  // 「慢」 holds it open so the wait before submitting is visible (BUG-016).
+  await sleep(text.includes('慢') ? 10_000 : 60);
   writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
   res.end();
 }

@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useMemo, useState } from 'react';
+import { ReactNode, useCallback, useId, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { ConversationBotMessage, MessageTemplateType, Question } from '@asgard-js/core';
 import { t } from '../../../i18n';
@@ -11,11 +11,14 @@ import styles from './question-template.module.scss';
 // than a guess.
 //
 // **It is not a handshake.** The backend publishes the questions as an ordinary message and closes
-// the tool call immediately — the run that produced the card has already finished by the time it
-// renders. So submitting is not "replying to a pending request": the picks are folded into text and
-// posted as the next ordinary user message, through the very same entry the composer uses. Two
-// consequences the UI must honor: the user may ignore the card and type their own words (that is the
-// same path, not an error path), and the card never expires or needs reclaiming.
+// the tool call immediately. So submitting is not "replying to a pending request": the picks are folded
+// into text and posted as the next ordinary user message, through the very same entry the composer
+// uses. Two consequences the UI must honor: the user may ignore the card and type their own words (that
+// is the same path, not an error path), and the card never expires or needs reclaiming.
+//
+// **The run that produced the card can still be going when the card renders** — the agent often adds a
+// closing remark. A channel holds one run at a time, so core refuses a send until then (BUG-016). The
+// card can be filled in meanwhile; only submitting waits.
 //
 // **Resolved cards collapse rather than going read-only.** The frontend cannot know whether a
 // historical card was filled, so a rejoin replays each one looking brand new; rendering them at full
@@ -115,7 +118,8 @@ interface QuestionTemplateProps {
 export function QuestionTemplate(props: QuestionTemplateProps): ReactNode {
   const { message } = props;
   const { locale = 'en-US' } = useAsgardTemplateContext();
-  const { messages, sendMessage } = useAsgardContext();
+  const { messages, sendMessage, isConnecting, isStopping, isRunning, pendingConsent } = useAsgardContext();
+  const hintId = useId();
 
   // Picked labels per question index; a free-text answer is stored as the text the user typed.
   const [answers, setAnswers] = useState<QuestionAnswers>({});
@@ -134,6 +138,10 @@ export function QuestionTemplate(props: QuestionTemplateProps): ReactNode {
   );
 
   const resolved = submitted || isQuestionResolved(Array.from(messages?.values() ?? []), message.messageId);
+
+  // The states in which core refuses a send. Submitting then would mark the card answered while the
+  // answers go nowhere (BUG-016).
+  const sendBlocked = isConnecting || isStopping || pendingConsent !== null;
 
   // Free text lives outside `answers` until it has content, so an opened-but-empty row never counts
   // as an answer (UC-049 alternate flow).
@@ -177,13 +185,13 @@ export function QuestionTemplate(props: QuestionTemplateProps): ReactNode {
   }, []);
 
   const submit = useCallback((): void => {
-    if (resolved || composed === '' || !sendMessage) return;
+    if (resolved || sendBlocked || composed === '' || !sendMessage) return;
 
     setSubmitted(true);
     // Same entry the composer uses, so the result is indistinguishable from a typed message (R7).
     // Fire-and-forget: the provider already reports transport failures through `onSseError`.
     void sendMessage({ text: composed });
-  }, [resolved, composed, sendMessage]);
+  }, [resolved, sendBlocked, composed, sendMessage]);
 
   if (questions.length === 0) return null;
 
@@ -269,12 +277,16 @@ export function QuestionTemplate(props: QuestionTemplateProps): ReactNode {
           {/* A resolved card expands only for review — the summary row already says why it is closed. */}
           {!resolved && (
             <div className={styles.actions}>
-              <span className={styles.actions__hint}>{t(locale, 'question.skipHint')}</span>
+              {/* `isRunning`, not `sendBlocked`: loading history also blocks, but no reply is on its way. */}
+              <span id={hintId} className={styles.actions__hint}>
+                {t(locale, isRunning ? 'question.waitHint' : 'question.skipHint')}
+              </span>
               <button
                 type="button"
                 onClick={submit}
-                disabled={composed === ''}
-                title={t(locale, 'question.submitTitle')}
+                disabled={sendBlocked || composed === ''}
+                aria-describedby={isRunning ? hintId : undefined}
+                title={isRunning ? undefined : t(locale, 'question.submitTitle')}
                 className={styles.actions__submit}
               >
                 {t(locale, 'question.submit')}

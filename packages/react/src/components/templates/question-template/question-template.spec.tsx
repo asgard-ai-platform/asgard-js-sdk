@@ -258,4 +258,77 @@ describe('QuestionTemplate', () => {
     // The backend already wrote these in the conversation's language — the SDK must not touch them.
     expect(screen.getByText(QUESTIONS[0].question)).toBeTruthy();
   });
+
+  // BUILD-104 / BUG-016 — the run that produced the card can still be going when the card renders, and
+  // core refuses a send until it ends.
+  describe('while the channel cannot accept a send (BUILD-104)', () => {
+    const RUNNING: Partial<AsgardServiceContextValue> = { isConnecting: true, isRunning: true };
+
+    it.each<[string, Partial<AsgardServiceContextValue>]>([
+      ['a run is in progress', RUNNING],
+      ['a stop is pending', { ...RUNNING, isStopping: true }],
+      ['the transcript is loading', { isConnecting: true, isRunning: false }],
+      ['a tool-call consent is pending', { pendingConsent: { processId: 'p1' } as never }],
+    ])('R1/R6: does not submit while %s', (_, state) => {
+      const sendMessage = vi.fn();
+
+      mount({ ...state, sendMessage });
+      fireEvent.click(screen.getAllByRole('radio')[0]);
+
+      expect(submitButton().disabled).toBe(true);
+      fireEvent.click(submitButton());
+
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(screen.queryByText(t('zh-TW', 'question.closed'))).toBeNull();
+    });
+
+    it.each<[Locale, string]>([
+      ['zh-TW', '回覆結束後就能送出。'],
+      ['en-US', 'You can send once the reply finishes.'],
+      ['ja-JP', '返信が終わると送信できます。'],
+    ])('R2: explains the wait in %s and ties it to the button', (locale, hint) => {
+      mount(RUNNING, locale);
+
+      expect(screen.queryByText(t(locale, 'question.skipHint'))).toBeNull();
+      expect(submitButton(locale).getAttribute('aria-describedby')).toBe(screen.getByText(hint).id);
+    });
+
+    it.each<[string, Partial<AsgardServiceContextValue>]>([
+      ['the transcript is only loading', { isConnecting: true, isRunning: false }],
+      ['nothing is answered and no run is in progress', {}],
+      ['a tool-call consent is pending', { pendingConsent: { processId: 'p1' } as never }],
+    ])('R3/R6: keeps the original hint while %s', (_, state) => {
+      mount(state);
+
+      expect(screen.getByText(t('zh-TW', 'question.skipHint'))).toBeTruthy();
+      expect(submitButton().getAttribute('aria-describedby')).toBeNull();
+    });
+
+    it('R4/R5: keeps the answers given during the run and sends them only on a click after it ends', () => {
+      const sendMessage = vi.fn();
+      const message = card();
+      const { rerender } = render(<Harness message={message} override={{ ...RUNNING, sendMessage }} />);
+
+      const radios = screen.getAllByRole('radio');
+
+      fireEvent.click(radios[radios.length - 1]);
+      fireEvent.change(screen.getByPlaceholderText(t('zh-TW', 'question.otherPlaceholder')), {
+        target: { value: 'SQLite' },
+      });
+      fireEvent.click(screen.getAllByRole('checkbox')[0]);
+
+      rerender(<Harness message={message} override={{ sendMessage }} />);
+
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(screen.getByText(t('zh-TW', 'question.skipHint'))).toBeTruthy();
+      expect(submitButton().disabled).toBe(false);
+
+      fireEvent.click(submitButton());
+
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      expect(sendMessage.mock.calls[0][0].text).toContain('SQLite');
+      expect(sendMessage.mock.calls[0][0].text).toContain('使用者認證');
+      expect(screen.getByText(t('zh-TW', 'question.closed'))).toBeTruthy();
+    });
+  });
 });
