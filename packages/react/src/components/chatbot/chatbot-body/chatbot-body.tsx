@@ -25,6 +25,7 @@ import { useAsgardTemplateContext } from '../../../context/asgard-template-conte
 import { Locale } from '../../../i18n';
 import clsx from 'clsx';
 import { useResizeObserver } from '../../../hooks';
+import { preloadStreamdown } from '../../templates/text-template/streamdown-client';
 import { SubagentList } from '../subagent-list';
 import { TaskList } from '../task-list';
 
@@ -132,6 +133,8 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
   const lastMessageCountRef = useRef<number>(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const didInitialScrollRef = useRef<boolean>(false);
+
+  useEffect(preloadStreamdown, []);
 
   // 初次有 messages 時，在 browser paint 之前同步把 chat 滾到底，避免：
   // 1. 看到「先頂部 → 然後跳/滾到底」的閃爍

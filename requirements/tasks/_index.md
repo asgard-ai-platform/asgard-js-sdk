@@ -158,3 +158,5 @@ None — awaiting task selection.
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
 | `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
+| `BUILD-105`  | Keep a Bot Reply Mounted Until It Completes                 | M        | done   | [BUILD-105-message-complete-flicker.md](./BUILD-105-message-complete-flicker.md)                         |
+| `REVIEW-105` | Review: Keep a Bot Reply Mounted Until It Completes         | —        | done   | [REVIEW-105-message-complete-flicker.md](./REVIEW-105-message-complete-flicker.md)                       |
