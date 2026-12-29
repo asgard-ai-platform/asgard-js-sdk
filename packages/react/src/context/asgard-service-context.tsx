@@ -9,6 +9,7 @@ import {
   ToolCallConsentEventData,
   isChannelAwaitingConsentError,
   isChannelBusyError,
+  isChannelNotReadyError,
 } from '@asgard-js/core';
 import {
   createContext,
@@ -401,8 +402,8 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
       } catch (error) {
         // #409 — a *refusal* never opens an SSE connection, so `onSseError` (which the SDK otherwise
         // relies on for error reporting) is never reached and the caller is told nothing at all.
-        // Forward those two explicitly so the documented channel is actually true for them.
-        if (isChannelBusyError(error) || isChannelAwaitingConsentError(error)) {
+        // Forward those explicitly so the documented channel is actually true for them.
+        if (isChannelBusyError(error) || isChannelAwaitingConsentError(error) || isChannelNotReadyError(error)) {
           onSseError?.(error);
         }
 
