@@ -72,6 +72,8 @@ Environments:
 | R21 | Enter again while a run is in progress.                                                                | ✅ Starts at the end and follows (demo).                                                                                                         |
 | R22 | `lint:packages`, `typecheck`, `build:core`, `build:react`, tests, page errors.                         | ✅ Lint has 0 errors. Core 460 and react 928 tests pass. No page errors in Chrome and Firefox. WebKit: see Minor.                                |
 
+Also checked: hiding the thread, showing it again and scrolling it to `scrollHeight` 50ms later, as Odin does. A thread that follows keeps following, and a pinned message stays at 24px, in the three browsers.
+
 Not checked: the on-screen keyboard of a real iPhone or Android phone.
 
 ---
