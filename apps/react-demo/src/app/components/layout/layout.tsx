@@ -51,6 +51,7 @@ const navItems = [
   { to: '/file-explorer', label: 'File Explorer (F-021)' },
   { to: '/sandbox-browser', label: 'Sandbox Browser (F-035)' },
   { to: '/neko-lab', label: 'Neko 輸入實驗室 (F-035, 需本機容器)' },
+  { to: '/narrow-panels', label: 'Side Panels in a Narrow Shell (TASK-008)' },
   { to: '/tool-call-variants', label: 'Tool-Call Variants (F-004)' },
   { to: '/tool-call-i18n', label: 'Tool-Call i18n (F-005)' },
   { to: '/tool-call-grouping', label: 'Tool-Call Grouping (F-006)' },
