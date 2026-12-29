@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import Conversation from './conversation';
+import { deriveSubagents } from './derived-stores';
 import { EventType } from '../constants/enum';
 import type {
   ConversationBotMessage,
@@ -493,6 +494,11 @@ describe('Conversation — subagent events + id plumbing (F-012)', () => {
       status: 'completed',
       summary: 'done',
     });
+  });
+
+  it('sdk-pm#161 R4: a live `stopped` frame derives a cancelled subagent', () => {
+    const conv = empty().onMessage(subagentStartEvent('X', 'Y')).onMessage(subagentCompleteEvent('X', 'stopped'));
+    expect(deriveSubagents(conv)[0].status).toBe('cancelled');
   });
 
   it('start and complete coexist as separate keyed entries', () => {

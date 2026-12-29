@@ -9,8 +9,14 @@
  */
 export type SubagentStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
-/** The terminal subset carried by `subagent.complete.status` (never `running`). */
+/** The terminal subset of {@link SubagentStatus} (never `running`). */
 export type SubagentTerminalStatus = Exclude<SubagentStatus, 'running'>;
+
+/**
+ * What `subagent.complete.status` carries on the wire. `stopped` arrives when the user stops the run while
+ * the subagent works; `reduceSubagents` folds it into `cancelled` (sdk-pm#161).
+ */
+export type SubagentCompleteStatus = SubagentTerminalStatus | 'stopped';
 
 /** The status of one child tool-call inside a subagent (mirrors the tool-call unified status). */
 export type SubagentToolStatus = 'running' | 'completed' | 'error';

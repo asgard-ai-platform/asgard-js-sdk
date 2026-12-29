@@ -68,6 +68,17 @@ describe('reduceSubagents (F-012)', () => {
     }
   });
 
+  // BUG-018 (sdk-pm#161) — what the backend sends when the user stops the run under a working subagent.
+  it('sdk-pm#161 R4: `stopped` folds to exactly what `cancelled` folds to', () => {
+    const complete = (status: 'stopped' | 'cancelled'): SubagentEvent[] => [
+      { kind: 'agentStart', toolUseId: 'X', description: 'd' },
+      { kind: 'subagentComplete', parentToolUseId: 'X', status, summary: 's' },
+    ];
+
+    expect(reduceSubagents(complete('stopped'))).toEqual(reduceSubagents(complete('cancelled')));
+    expect(reduceSubagents(complete('stopped'))[0].status).toBe('cancelled');
+  });
+
   it('preserves first-seen order across multiple subagents', () => {
     const subs = reduceSubagents([
       { kind: 'agentStart', toolUseId: 'A' },
@@ -186,6 +197,16 @@ describe('reduceSubagents — a resumed subagent reads as running again (issue #
     expect(
       reduceSubagents([...firstRun, { kind: 'subagentStart', parentToolUseId: 'X', agentId: 'Y' }])[0].summary,
     ).toBeUndefined();
+  });
+
+  it('sdk-pm#161 R6: a stopped card revives like any other terminal card', () => {
+    const stopped: SubagentEvent[] = [
+      ...firstRun.slice(0, 4),
+      { kind: 'subagentComplete', parentToolUseId: 'X', status: 'stopped' },
+    ];
+
+    expect(reduceSubagents(stopped)[0].status).toBe('cancelled');
+    expect(reduceSubagents([...stopped, child('t2')])[0].status).toBe('running');
   });
 
   it('R4: a tool-call on a still-running subagent leaves its state alone', () => {

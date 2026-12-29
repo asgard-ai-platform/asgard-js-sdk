@@ -12,6 +12,9 @@ import { Task, TaskStatus } from '../types/task';
 
 const TASK_TOOLS = new Set(['TaskCreate', 'TaskUpdate']);
 
+/** The agent dropped the item (sdk-pm#161). An instruction to remove it, so never a `Task['status']`. */
+const DELETED = 'deleted';
+
 /** Native built-in check. `true` → route out of the tool-call group, feed to `reduceTaskEvents`. */
 export function isTaskTool(call: { toolsetName: string; toolName: string }): boolean {
   return call.toolsetName === '' && TASK_TOOLS.has(call.toolName);
@@ -67,14 +70,21 @@ export function reduceTaskEvents(events: TaskToolEvent[]): Task[] {
       const statusChange = asRecord(sidecar.statusChange);
       const id = asString(parameter.taskId) || asString(sidecar.taskId);
       // sidecar authoritative, parameter.status fallback.
-      const to = (asString(statusChange?.to) || asString(parameter.status)) as TaskStatus | undefined;
+      const to = (asString(statusChange?.to) || asString(parameter.status)) as TaskStatus | typeof DELETED | undefined;
 
       if (!id || !to) continue;
 
       const prev = byId.get(id);
 
-      if (prev) byId.set(id, { ...prev, status: to });
-      // update arriving before its create (shouldn't happen in order) → ignore.
+      if (!prev) continue; // before its create (shouldn't happen in order), or already deleted → ignore
+
+      if (to === DELETED) {
+        byId.delete(id);
+        order.splice(order.indexOf(id), 1);
+        continue;
+      }
+
+      byId.set(id, { ...prev, status: to });
     }
   }
 

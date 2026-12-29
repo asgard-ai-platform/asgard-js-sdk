@@ -4,7 +4,7 @@ import {
   ConversationSubagentMessage,
   ConversationToolCallMessage,
   EventType,
-  SubagentTerminalStatus,
+  SubagentCompleteStatus,
 } from '@asgard-js/core';
 import { Chatbot } from '@asgard-js/react';
 import '@asgard-js/react/style';
@@ -83,7 +83,7 @@ function childTool(
 function subComplete(
   seq: number,
   parentToolUseId: string,
-  status: SubagentTerminalStatus,
+  status: SubagentCompleteStatus,
 ): ConversationSubagentMessage {
   return {
     type: 'subagent',
@@ -145,6 +145,20 @@ const ALL_DONE_CALLS: ConversationMessage[] = [
   readCall(11),
 ];
 
+// sdk-pm#161 — the user pressed "stop generating" while B worked: the backend closes it with `stopped`.
+const STOPPED_CALLS: ConversationMessage[] = [
+  ...RUNNING_CALLS.slice(0, 9),
+  childTool(10, 'B', 'b-t2', 'execute_database_query', '查詢 SWRCH35K φ7.0 可用庫存', true),
+  subComplete(12, 'B', 'stopped'),
+  readCall(11),
+];
+
+const SCENARIOS = [
+  { id: 'running', label: '有 running', messages: RUNNING_CALLS },
+  { id: 'all-done', label: '全完成（面板應自動收合）', messages: ALL_DONE_CALLS },
+  { id: 'stopped', label: '第 2 個被停止（stopped，面板應自動收合）', messages: STOPPED_CALLS },
+];
+
 const config = { botProviderEndpoint: 'skip' };
 
 const EXPECTED = [
@@ -154,13 +168,14 @@ const EXPECTED = [
   'child 工具 label 顯示自然語言 reason（列出可用語意模型 / 驗證用料查詢 SQL…），非原始 toolName',
   'Read tool-call 仍在對話群組（Agent + child 工具已攔出）',
   'Agent tool result=async_launched 早退，但 subagent 仍 running（不被誤判完成）',
+  '切到「第 2 個被停止」→ 2/2、自動收合；展開後 #2 是斜線圈，無障礙文字「已取消」',
   '切到「全完成」→ 面板自動收合；語系切換影響 header／執行中／工具數（child label 不翻）',
 ];
 
 type DemoLocale = 'zh-TW' | 'en-US' | 'ja-JP';
 
 export function SubagentListRoute(): ReactNode {
-  const [running, setRunning] = useState(true);
+  const [scenario, setScenario] = useState(SCENARIOS[0]);
   const [locale, setLocale] = useState<DemoLocale>('zh-TW');
 
   return (
@@ -188,20 +203,28 @@ export function SubagentListRoute(): ReactNode {
               <option value="ja-JP">日本語 (ja-JP)</option>
             </select>
           </label>
-          <button type="button" className={styles.toggle} onClick={(): void => setRunning(v => !v)}>
-            {running ? '切到「全完成」（面板應自動收合）' : '切回「有 running」'}
-          </button>
+          {SCENARIOS.map(s => (
+            <label key={s.id} className={styles.localeLabel}>
+              <input
+                type="radio"
+                name="scenario"
+                checked={scenario.id === s.id}
+                onChange={(): void => setScenario(s)}
+              />
+              {s.label}
+            </label>
+          ))}
         </div>
       </div>
 
       <div className={styles.chatbotContainer}>
         <Chatbot
-          key={running ? 'running' : 'all-done'}
+          key={scenario.id}
           title="Subagent List Demo"
           config={config}
           locale={locale}
           customChannelId="subagent-list-demo"
-          initMessages={running ? RUNNING_CALLS : ALL_DONE_CALLS}
+          initMessages={scenario.messages}
         />
       </div>
     </DemoWrapper>

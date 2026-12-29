@@ -1,6 +1,6 @@
 import { EventType, MessageTemplateType } from '../constants/enum';
 import { MessageBlob } from './blob';
-import { SubagentTerminalStatus } from './subagent';
+import { SubagentCompleteStatus } from './subagent';
 
 export interface Reference {
   title: string;
@@ -336,7 +336,7 @@ export interface SubagentCompleteEventData {
   agentId: string;
   parentToolUseId: string;
   subagentType?: string;
-  status: SubagentTerminalStatus;
+  status: SubagentCompleteStatus;
   summary?: string;
 }
 

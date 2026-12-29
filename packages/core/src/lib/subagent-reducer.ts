@@ -14,7 +14,7 @@
 //   - Correlation key = `parentToolUseId` (= the `Agent` tool-call's `toolUseId`).
 //   - A subagent is not one-shot: the orchestrator can resume an existing one, so a terminal card that
 //     produces new activity goes back to `running` (issue #382 — see `resume` below).
-import { Subagent, SubagentStatus, SubagentToolCall } from '../types/subagent';
+import { Subagent, SubagentCompleteStatus, SubagentStatus, SubagentToolCall } from '../types/subagent';
 
 /** The spawning `Agent` tool-call (native builtin). `true` → route out of the tool-call group. */
 export function isAgentTool(call: { toolsetName: string; toolName: string }): boolean {
@@ -47,7 +47,12 @@ export type SubagentEvent =
       result?: Record<string, unknown>;
       sidecar?: Record<string, unknown>;
     }
-  | { kind: 'subagentComplete'; parentToolUseId: string; status: SubagentStatus; summary?: string };
+  | {
+      kind: 'subagentComplete';
+      parentToolUseId: string;
+      status: SubagentStatus | SubagentCompleteStatus;
+      summary?: string;
+    };
 
 interface Meta {
   agentId?: string;
@@ -143,7 +148,8 @@ export function reduceSubagents(events: SubagentEvent[]): Subagent[] {
       case 'subagentComplete': {
         const m = ensure(event.parentToolUseId);
 
-        m.status = event.status;
+        // Stopped by the user: it did not finish, so it must not read as completed (sdk-pm#161).
+        m.status = event.status === 'stopped' ? 'cancelled' : event.status;
         m.summary = event.summary;
 
         break;

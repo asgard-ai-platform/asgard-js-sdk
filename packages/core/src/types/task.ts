@@ -3,8 +3,9 @@
 // (like the running indicator), not a message block. Framework-agnostic — no React / DOM.
 
 /**
- * Observed task states. The backend has only emitted these three; an unknown status must be preserved
- * as-is and rendered neutrally, never crash (full enum pending backend confirmation — EXT-002).
+ * The states a listed task can have. The backend also sends `deleted`, which removes the task from the list
+ * (sdk-pm#161). Any other unknown status must be preserved as-is and rendered neutrally, never crash (full
+ * enum pending backend confirmation — EXT-002).
  */
 export type TaskStatus = 'pending' | 'in_progress' | 'completed';
 
