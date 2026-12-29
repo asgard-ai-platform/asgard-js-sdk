@@ -47,6 +47,7 @@ import { FileExplorer } from './routes/file-explorer';
 import { SandboxBrowserRoute } from './routes/sandbox-browser';
 import { NekoLabRoute } from './routes/neko-lab';
 import { NarrowPanels } from './routes/narrow-panels';
+import { OffExplorer } from './routes/off-explorer';
 import { SourceSetExplorerRoute } from './routes/source-set-explorer';
 import { ToolCallVariants } from './routes/tool-call-variants';
 import { ToolCallI18n } from './routes/tool-call-i18n';
@@ -135,6 +136,7 @@ export function App(): React.ReactElement {
         <Route path="/sandbox-browser" element={<SandboxBrowserRoute />} />
         <Route path="/neko-lab" element={<NekoLabRoute />} />
         <Route path="/narrow-panels" element={<NarrowPanels />} />
+        <Route path="/off-explorer" element={<OffExplorer />} />
         <Route path="/source-set-explorer" element={<SourceSetExplorerRoute />} />
         <Route path="/tool-call-variants" element={<ToolCallVariants />} />
         <Route path="/tool-call-i18n" element={<ToolCallI18n />} />

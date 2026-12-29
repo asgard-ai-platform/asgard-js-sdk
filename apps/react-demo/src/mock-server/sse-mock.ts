@@ -347,6 +347,12 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
     return;
   }
 
+  if (isFileArrivalChannel(customChannelId)) {
+    await handleFileArrivalSse(req, res, payload, customChannelId);
+
+    return;
+  }
+
   // F-021 AC4 — NUDGE: an invisible turn (empty text, no message frames). Wakes an idle sandbox: the mock
   // records the channel as nudged (so the next metadata refetch reports a live sandbox) and emits
   // sandbox.launch → ready. The SDK's launch handler auto-refetches metadata → the dropdown refills.
@@ -2066,6 +2072,12 @@ async function handleMockTranscriptRejoin(req: IncomingMessage, res: ServerRespo
     return;
   }
 
+  if (isFileArrivalChannel(customChannelId)) {
+    handleFileArrivalRejoin(req, res, customChannelId);
+
+    return;
+  }
+
   const header: CommonHeader = {
     requestId: randomUUID(),
     namespace: NAMESPACE,
@@ -2471,6 +2483,12 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
 
   if (isNarrowPanelsChannel(customChannelId)) {
     handleNarrowPanelsMetadata(res);
+
+    return;
+  }
+
+  if (isFileArrivalChannel(customChannelId)) {
+    handleFileArrivalMetadata(res, customChannelId);
 
     return;
   }
@@ -3998,4 +4016,179 @@ export async function handleMockBrowserSession(res: ServerResponse): Promise<voi
     res.writeHead(502, { 'Content-Type': 'text/plain' });
     res.end('no local neko container on 127.0.0.1:18090 — see the /neko-lab route');
   }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// TASK-009 — new open-file cards for a host with its own explorer (/off-explorer). A run belongs to the
+// channel, not to the connection that started it, so the page can be reloaded while the agent is running.
+// A connection gets the stored events first and then the live ones, in the order the real backend uses: the
+// starts and deltas are never stored, only the completes are.
+// ---------------------------------------------------------------------------------------------------
+
+interface FileArrivalChannel {
+  history: object[];
+  running: boolean;
+  viewers: Set<ServerResponse>;
+}
+
+const fileArrivalChannels = new Map<string, FileArrivalChannel>();
+
+export function isFileArrivalChannel(customChannelId: string): boolean {
+  return customChannelId.startsWith('off-explorer-');
+}
+
+function fileArrivalEvent(customChannelId: string, eventType: string, fact: object): object {
+  return {
+    requestId: 'off-explorer-run',
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+    eventType,
+    fact: { ...emptyFact(), ...fact },
+  };
+}
+
+function fileArrivalMessage(messageId: string, text: string, template: object): object {
+  return { messageId, replyToCustomMessageId: '', text, payload: null, isDebug: false, idx: null, template };
+}
+
+function fileArrivalCard(customChannelId: string, uri: string, title: string): object {
+  const template = {
+    type: 'ATTACHMENT',
+    attachments: [{ title, text: '', defaultAction: { type: 'uri', uri } }],
+    quickReplies: [],
+  };
+
+  return fileArrivalEvent(customChannelId, 'asgard.message.complete', {
+    messageComplete: { message: fileArrivalMessage(randomUUID(), '', template) },
+  });
+}
+
+const fileArrivalUri = (action: string, path = ''): string =>
+  `sandbox://${NARROW_PANELS_SANDBOX}/${action}${path && `?absolute_path=${encodeURIComponent(path)}`}`;
+
+const FILE_ARRIVAL_CARDS: Record<string, { title: string; uri: string }> = {
+  README: { title: '開啟 README.md', uri: fileArrivalUri('open-file', '/home/user/project/README.md') },
+  程式: { title: '開啟 index.ts', uri: fileArrivalUri('open-file', '/home/user/project/src/index.ts') },
+  資料夾: { title: '開啟資料夾 src', uri: fileArrivalUri('open-folder', '/home/user/project/src') },
+  瀏覽器: { title: '接手瀏覽器', uri: fileArrivalUri('open-browser') },
+  下載: { title: '下載 README.md', uri: fileArrivalUri('download-file', '/home/user/project/README.md') },
+};
+
+/** Every channel opens on one stored card, so "comes back to a conversation" needs no setup. */
+function fileArrivalChannel(customChannelId: string): FileArrivalChannel {
+  const existing = fileArrivalChannels.get(customChannelId);
+  if (existing) return existing;
+
+  const { uri, title } = FILE_ARRIVAL_CARDS.README;
+  const created = {
+    history: [fileArrivalCard(customChannelId, uri, `${title}（之前就有）`)],
+    running: false,
+    viewers: new Set<ServerResponse>(),
+  };
+  fileArrivalChannels.set(customChannelId, created);
+
+  return created;
+}
+
+function handleFileArrivalMetadata(res: ServerResponse, customChannelId: string): void {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(
+    JSON.stringify({
+      data: {
+        title: '自己擺檔案面板',
+        runState: fileArrivalChannel(customChannelId).running ? 'RUNNING' : 'IDLE',
+        launchedSandboxes: [
+          {
+            sandboxName: NARROW_PANELS_SANDBOX,
+            sandboxBlueprintName: 'demo-workspace',
+            workingDirectory: '/home/user/project',
+            editorServerEnabled: true,
+            browserEnabled: true,
+          },
+        ],
+      },
+    }),
+  );
+}
+
+function openFileArrivalStream(req: IncomingMessage, res: ServerResponse, channel: FileArrivalChannel): void {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  channel.viewers.add(res);
+  req.socket.once('close', () => channel.viewers.delete(res));
+}
+
+function handleFileArrivalRejoin(req: IncomingMessage, res: ServerResponse, customChannelId: string): void {
+  const channel = fileArrivalChannel(customChannelId);
+
+  openFileArrivalStream(req, res, channel);
+  channel.history.forEach((event, i) => res.write(`id: ${i + 1}\ndata: ${JSON.stringify(event)}\n\n`));
+
+  if (channel.running) return;
+
+  writeEvent(res, fileArrivalEvent(customChannelId, 'asgard.run.init', { runInit: {} }));
+  writeEvent(res, fileArrivalEvent(customChannelId, 'asgard.run.done', { runDone: {} }));
+  channel.viewers.delete(res);
+  res.end();
+}
+
+async function handleFileArrivalSse(
+  req: IncomingMessage,
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  const channel = fileArrivalChannel(customChannelId);
+  const text = (payload.text ?? '').trim();
+  const live = (event: object): void => channel.viewers.forEach(viewer => writeEvent(viewer, event));
+  const store = (event: object): void => {
+    channel.history.push(event);
+    live(event);
+  };
+
+  const event = (eventType: string, fact: object): object => fileArrivalEvent(customChannelId, eventType, fact);
+  const say = async (sentence: string, stepMs: number): Promise<void> => {
+    const messageId = randomUUID();
+    const message = (part: string): object => fileArrivalMessage(messageId, part, { type: 'TEXT', text: part });
+
+    live(event('asgard.message.start', { messageStart: { message: message('') } }));
+    for (const part of sentence) {
+      live(event('asgard.message.delta', { messageDelta: { message: message(part) } }));
+      await sleep(stepMs);
+    }
+
+    store(event('asgard.message.complete', { messageComplete: { message: message(sentence) } }));
+  };
+
+  const push = (kind: string, suffix = ''): void => {
+    const { uri, title } = FILE_ARRIVAL_CARDS[kind];
+
+    store(fileArrivalCard(customChannelId, uri, `${title}${suffix}`));
+  };
+
+  channel.running = true;
+  openFileArrivalStream(req, res, channel);
+  channel.history.push(
+    event('asgard.message.user', {
+      messageUser: { messageId: randomUUID(), text, customMessageId: payload.customMessageId, blobIds: [] },
+    }),
+  );
+  live(event('asgard.run.init', { runInit: {} }));
+
+  if (text === '長任務') {
+    push('README', '（第一張）');
+    // About ten seconds: long enough to reload the page between the two cards.
+    await say('我先處理一下其他工作，這時候可以重新整理頁面，等一下我會再開一個檔案給你看。', 280);
+    push('程式', '（第二張）');
+  } else if (text in FILE_ARRIVAL_CARDS) {
+    await sleep(400);
+    push(text);
+  } else {
+    await say('我只產出了檔案，沒有開給你看。', 40);
+  }
+
+  live(event('asgard.run.done', { runDone: {} }));
+  channel.running = false;
+  channel.viewers.forEach(viewer => viewer.end());
+  channel.viewers.clear();
 }
