@@ -97,6 +97,7 @@ Files:
 
 - 送出期間不用原生 `disabled`。按鈕與勾選框改用 `aria-disabled`，說明欄改用 `readOnly`，再由處理函式擋下操作。失敗後不需要另外把焦點移回來，焦點本來就沒有離開。
 - Esc 的處理仍掛在視窗上，沒有改成監聽整個頁面。改成監聽整個頁面只能修好 Esc，按 Tab 仍會跑到視窗後面。
+- 每一次 Tab 都由視窗移動焦點，不只處理頭尾兩個控制項。Safari 預設按 Tab 會跳過勾選框與按鈕，只處理頭尾時，焦點會從說明欄直接離開視窗。
 - 送出期間仍可以用 Tab 移動焦點，但四個控制項都不接受操作。
 
 **Known limits**:
@@ -110,4 +111,5 @@ Files:
 
 - 2026-12-29: BUILD task created from https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/136 (Status: `draft`).
 - 2026-12-29: The user approved the plan and chose to fix all four cases. Implementation started (Status: `draft → ready → in-progress`).
+- 2026-12-29: A WebKit run showed that Tab left the dialog from the comment field. The dialog now moves focus on every Tab.
 - 2026-12-29: All R# verified; lint, typecheck, build and tests green (Status: `in-progress → done`).

@@ -5,7 +5,7 @@
 - Task ID: `REVIEW-109`
 - Status: `done`
 - BUILD Task: `BUILD-109`
-- Reviewed commit: `c6eecd20`
+- Reviewed commit: `e697087c`
 - Reviewed branch: `jasonluo07/sdk-136-feedback-modal-focus`
 
 ---
@@ -49,14 +49,14 @@ lint:packages: PASS — 0 errors, 5 warnings (none in the changed files)
 typecheck:     PASS — core + react + react-demo
 format:        PASS — changed files. format:check reports 9 files in requirements/spec/ that this task did not change
 build:         PASS — build:core + build:react
-test:          PASS — core 460, react 889
+test:          PASS — core 460, react 888
 ```
 
 ---
 
 ## §3 Functional Validation
 
-Vitest, and react-demo `/message-feedback` (port 5100, Chromium, simulated backend responses). Not checked in Safari or Firefox.
+Vitest, and react-demo `/message-feedback` (port 5100, simulated backend responses) in Chromium, Firefox and WebKit. WebKit is the Playwright build, not the Safari app.
 
 | R#  | Description                                             | Result | Note                                                                                                |
 | --- | ------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------- |
@@ -64,7 +64,7 @@ Vitest, and react-demo `/message-feedback` (port 5100, Chromium, simulated backe
 | R2  | After a failure, focus is inside and Escape closes      | Pass   | Vitest; fails on the old code. Demo: delayed 404, one `POST` in total                               |
 | R3  | No edit, second request or close during a submission    | Pass   | Vitest. Demo: Enter, Escape and typing have no effect                                               |
 | R4  | Same dimmed look; announced as unavailable or read-only | Pass   | Vitest for the attributes. Demo: opacity 0.6 on all four controls. Not checked with a screen reader |
-| R5  | Tab and Shift+Tab wrap around                           | Pass   | Vitest; fails on the old code. Demo: real key presses                                               |
+| R5  | Tab and Shift+Tab wrap around                           | Pass   | Vitest; fails on the old code. Demo: real key presses in all three browsers                         |
 | R6  | A click on a blank part keeps focus inside              | Pass   | Vitest; fails on the old code. Demo: click on the title, then Escape closes                         |
 | R7  | Smoke check                                             | Pass   | `build:core` and `build:react` pass; wide and 375px shells; no page errors                          |
 
@@ -72,7 +72,7 @@ Vitest, and react-demo `/message-feedback` (port 5100, Chromium, simulated backe
 
 ## Findings
 
-None.
+- Fixed: in WebKit, Tab from the comment field left the dialog, because Safari skips checkboxes and buttons. The first version only handled Tab on the first and last control. All checks ran again after the fix.
 
 ---
 
