@@ -1,4 +1,4 @@
-import { DragEventHandler, PropsWithChildren, ReactNode, CSSProperties, useRef, useEffect } from 'react';
+import { DragEventHandler, PropsWithChildren, ReactNode, CSSProperties, useCallback, useRef, useEffect } from 'react';
 import { ChatbotFullScreenContainer } from './chatbot-full-screen-container';
 import classes from './chatbot-container.module.scss';
 import { useAsgardThemeContext } from '../../../context/asgard-theme-context';
@@ -8,6 +8,8 @@ interface ChatbotContainerProps extends PropsWithChildren {
   className?: string;
   style?: CSSProperties;
   fullScreen?: boolean;
+  /** Receives the shell element, in either layout. Must be stable. */
+  shellRef?: (element: HTMLDivElement | null) => void;
   onDragEnter?: DragEventHandler<HTMLDivElement>;
   onDragOver?: DragEventHandler<HTMLDivElement>;
   onDragLeave?: DragEventHandler<HTMLDivElement>;
@@ -15,8 +17,15 @@ interface ChatbotContainerProps extends PropsWithChildren {
 }
 
 export function ChatbotContainer(props: ChatbotContainerProps): ReactNode {
-  const { fullScreen, children, className, style = {}, onDragEnter, onDragOver, onDragLeave, onDrop } = props;
+  const { fullScreen, shellRef, children, className, style = {}, onDragEnter, onDragOver, onDragLeave, onDrop } = props;
   const containerRef = useRef<HTMLDivElement>(null);
+  const setContainer = useCallback(
+    (element: HTMLDivElement | null): void => {
+      containerRef.current = element;
+      shellRef?.(element);
+    },
+    [shellRef],
+  );
 
   const { chatbot } = useAsgardThemeContext();
   const { style: rootStyle, header, body, footer, ...chatbotInnerContainerStyle } = chatbot;
@@ -86,6 +95,7 @@ export function ChatbotContainer(props: ChatbotContainerProps): ReactNode {
     <div className={clsx(classes.chatbot_root, className)} style={Object.assign({}, rootStyle, style)}>
       {fullScreen ? (
         <ChatbotFullScreenContainer
+          shellRef={shellRef}
           onDragEnter={onDragEnter}
           onDragOver={onDragOver}
           onDragLeave={onDragLeave}
@@ -95,7 +105,7 @@ export function ChatbotContainer(props: ChatbotContainerProps): ReactNode {
         </ChatbotFullScreenContainer>
       ) : (
         <div
-          ref={containerRef}
+          ref={setContainer}
           className={classes.chatbot_container}
           style={chatbotInnerContainerStyle}
           onDragEnter={onDragEnter}
