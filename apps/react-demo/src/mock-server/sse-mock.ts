@@ -308,11 +308,8 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
   // `-tall-demo` (checklist past the strip's 50% cap) and `-empty-demo` (no run chrome at all).
   if (customChannelId.startsWith('docked-run-chrome-')) {
     const variant =
-      customChannelId === 'docked-run-chrome-empty-demo'
-        ? 'empty'
-        : customChannelId === 'docked-run-chrome-tall-demo'
-        ? 'tall'
-        : 'chrome';
+      (['empty', 'tall', 'crowded'] as const).find(v => customChannelId.startsWith(`docked-run-chrome-${v}-`)) ??
+      'chrome';
     await handleDockedRunChromeMock(res, payload, customChannelId, variant);
 
     return;
@@ -3335,10 +3332,11 @@ async function handleAllFeaturesMock(res: ServerResponse, payload: ParsedPayload
 // BUG-003 — the docked Task / Subagent strip must hold a stable position while a run streams. This mock
 // keeps the thread growing for ~15s (paragraph after paragraph, well past the viewport, with auto-scroll
 // following) and mutates the strip mid-run, so any coupling between thread layout and strip position
-// shows up plainly. Three variants, all streaming the identical thread:
+// shows up plainly. Four variants, all streaming the identical thread:
 //   'chrome' — a typical run (3 tasks + 1 subagent); the strip fits under its 50% cap.
 //   'tall'   — a long checklist that pushes the strip past the cap, so it scrolls internally and the
 //              thread keeps its half. Without this the route cannot exercise the cap at all.
+//   'crowded' — 'tall' plus three completed subagents listed before the running one (BUG-013).
 //   'empty'  — no run chrome, for the "no strip → no gap" case.
 const DOCKED_PARAGRAPHS = [
   '先確認資料範圍：上週為 7/14（一）至 7/20（日），時區以系統設定為準，排除測試單與已取消單。',
@@ -3355,7 +3353,7 @@ const DOCKED_PARAGRAPHS = [
   '結論：建議走替代料號並立即開立採購單，同時保留原料號的長交期訂單作為後續補庫。',
 ];
 
-type DockedRunChromeVariant = 'chrome' | 'tall' | 'empty';
+type DockedRunChromeVariant = 'chrome' | 'tall' | 'crowded' | 'empty';
 
 async function handleDockedRunChromeMock(
   res: ServerResponse,
@@ -3438,7 +3436,7 @@ async function handleDockedRunChromeMock(
 
     // 'tall' — enough extra tasks to push the strip past its 50% cap, so the internal scroll (and the
     // thread keeping its half) is actually exercised rather than merely asserted.
-    if (variant === 'tall') {
+    if (variant === 'tall' || variant === 'crowded') {
       for (let i = 0; i < 14; i++) {
         const id = `t${i}`;
         await task(
@@ -3446,6 +3444,17 @@ async function handleDockedRunChromeMock(
           { subject: `檢查第 ${i + 1} 批線材入庫紀錄`, activeForm: `檢查第 ${i + 1} 批入庫紀錄中` },
           { task: { id } },
         );
+      }
+    }
+
+    if (variant === 'crowded') {
+      for (const [i, description] of ['查詢線材庫存', '查詢在途採購單', '查詢供應商產能'].entries()) {
+        const parentToolUseId = `toolu_docked_done_${i}`;
+        const info = { agentId: `agent-docked-done-${i}`, parentToolUseId };
+        const call = { toolsetName: '', toolName: 'Agent', parameter: { description } };
+        await emit(toolStartFrame(header, proc, next(), call, { toolUseId: parentToolUseId }), 140);
+        await emit(subagentStartFrame(header, { ...info, subagentType: 'general-purpose', description }), 300);
+        await emit(subagentCompleteFrame(header, { ...info, status: 'completed', summary: '' }), 160);
       }
     }
 
