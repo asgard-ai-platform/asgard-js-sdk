@@ -4,7 +4,7 @@ import Conversation from '../lib/conversation';
 import { IAsgardServiceClient } from './client';
 import { MessageBlob } from './blob';
 import { ErrorMessage, FeedbackVerdict, Message } from './sse-response';
-import { Subagent, SubagentTerminalStatus } from './subagent';
+import { Subagent, SubagentCompleteStatus } from './subagent';
 import { Task } from './task';
 
 export type ObserverOrNext<T> = Partial<Observer<T>> | ((value: T) => void);
@@ -282,8 +282,8 @@ export type ConversationSubagentMessage = {
   agentId?: string;
   subagentType?: string;
   description?: string;
-  /** Present on `complete`. */
-  status?: SubagentTerminalStatus;
+  /** Present on `complete`, as the frame carried it. */
+  status?: SubagentCompleteStatus;
   summary?: string;
   /**
    * @deprecated The moment this frame was processed, not when the message was sent. A GET rejoin

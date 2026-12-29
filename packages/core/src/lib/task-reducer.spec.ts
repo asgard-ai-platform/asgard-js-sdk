@@ -111,4 +111,31 @@ describe('reduceTaskEvents (F-010)', () => {
     const tasks = reduceTaskEvents([create('1', { subject: 'a' }), update('1', 'cancelled')]);
     expect(tasks[0].status).toBe('cancelled');
   });
+
+  // BUG-018 (sdk-pm#161) — `deleted` means "drop this item", unlike the other unknown values.
+  describe('deleted tasks (sdk-pm#161)', () => {
+    const three = [create('1', { subject: 'a' }), create('2', { subject: 'b' }), create('3', { subject: 'c' })];
+    const ids = (events: TaskToolEvent[]): string[] => reduceTaskEvents(events).map(t => t.id);
+
+    it('R1: removes the task and keeps the order of the others', () => {
+      expect(ids([...three, update('2', 'deleted')])).toEqual(['1', '3']);
+    });
+
+    it('R1: also through the parameter.status fallback', () => {
+      expect(ids([...three, update('3', 'deleted', { viaParameter: true })])).toEqual(['1', '2']);
+    });
+
+    it('R2: folds to an empty list once every task is deleted', () => {
+      expect(ids([...three, update('1', 'deleted'), update('2', 'deleted'), update('3', 'deleted')])).toEqual([]);
+    });
+
+    it('R1: a replanned list holds only the new tasks', () => {
+      const replanned = [...three, ...['1', '2', '3'].map(id => update(id, 'deleted')), create('4', { subject: 'd' })];
+      expect(ids(replanned)).toEqual(['4']);
+    });
+
+    it('R1: a later update to a deleted task does not bring it back', () => {
+      expect(ids([...three, update('2', 'deleted'), update('2', 'in_progress')])).toEqual(['1', '3']);
+    });
+  });
 });

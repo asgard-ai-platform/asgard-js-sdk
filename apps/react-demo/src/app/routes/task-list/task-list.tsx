@@ -74,6 +74,25 @@ const TASK_CALLS: ConversationMessage[] = [
 
 const NO_TASK_CALLS: ConversationMessage[] = [readCall(1)];
 
+// sdk-pm#161 — every scenario below starts from #1 and #2 completed, then sends `to` for the given ids.
+function endingWith(ids: string[], to: string): ConversationMessage[] {
+  return [
+    ...TASK_CALLS,
+    taskEvent(8, 'TaskUpdate', { taskId: '2' }, { statusChange: { from: 'in_progress', to: 'completed' } }),
+    ...ids.map((id, i) =>
+      taskEvent(9 + i, 'TaskUpdate', { taskId: id, status: to }, { statusChange: { from: 'pending', to } }),
+    ),
+  ];
+}
+
+const SCENARIOS = [
+  { id: 'running', label: '進行中（三態）', messages: TASK_CALLS },
+  { id: 'deleted-one', label: '第 3 項被刪（deleted）', messages: endingWith(['3'], 'deleted') },
+  { id: 'deleted-all', label: '全部被刪（deleted）', messages: endingWith(['1', '2', '3'], 'deleted') },
+  { id: 'unknown', label: '第 3 項是沒見過的狀態（cancelled）', messages: endingWith(['3'], 'cancelled') },
+  { id: 'none', label: '無任務', messages: NO_TASK_CALLS },
+];
+
 const config = { botProviderEndpoint: 'skip' };
 
 const EXPECTED = [
@@ -83,10 +102,13 @@ const EXPECTED = [
   '#3「計算短缺量…」= pending 空心暗字',
   'header 顯示 1/3、可收合；Read tool-call 仍出現在對話群組（task 工具已攔出）',
   '切到「無任務」→ 面板整個消失（讓出空間）',
+  '切到「第 3 項被刪」→ 只剩 2 項、2/2、header 圖示變淡（全部完成）',
+  '切到「全部被刪」→ 面板整個消失',
+  '切到「第 3 項是沒見過的狀態」→ 仍列出、空心圈、2/3',
 ];
 
 export function TaskListRoute(): ReactNode {
-  const [hasTasks, setHasTasks] = useState(true);
+  const [scenario, setScenario] = useState(SCENARIOS[0]);
 
   return (
     <DemoWrapper
@@ -100,18 +122,22 @@ export function TaskListRoute(): ReactNode {
             <li key={e}>{e}</li>
           ))}
         </ol>
-        <button type="button" className={styles.toggle} onClick={(): void => setHasTasks(v => !v)}>
-          {hasTasks ? '切到「無任務」（面板應隱藏）' : '切回「有任務」'}
-        </button>
+        {SCENARIOS.map(s => (
+          <label key={s.id} className={styles.scenario}>
+            <input type="radio" name="scenario" checked={scenario.id === s.id} onChange={(): void => setScenario(s)} />
+            {s.label}
+          </label>
+        ))}
       </div>
 
       <div className={styles.chatbotContainer}>
         <Chatbot
-          key={hasTasks ? 'with-tasks' : 'no-tasks'}
+          key={scenario.id}
           title="Task List Demo"
           config={config}
+          locale="zh-TW"
           customChannelId="task-list-demo"
-          initMessages={hasTasks ? TASK_CALLS : NO_TASK_CALLS}
+          initMessages={scenario.messages}
         />
       </div>
     </DemoWrapper>
