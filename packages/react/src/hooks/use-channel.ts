@@ -2,10 +2,12 @@ import {
   AsgardServiceClient,
   Channel,
   ChannelBusyError,
+  ChannelConfig,
   ChannelMetadata,
   ChannelStates,
   Conversation,
   ChannelRunState,
+  ConversationBotMessage,
   ConversationMessage,
   EventType,
   FetchSseOptions,
@@ -79,6 +81,11 @@ export interface UseChannelProps {
    */
   onAuthError?: (error: { isAuthError: boolean; isBotProviderError: boolean; errorDetail?: unknown }) => void;
   onSseError?: (error: unknown) => void;
+  /**
+   * Called once for each complete bot reply produced while the conversation is open, never for one replayed from
+   * the history (TASK-009). See `ChannelConfig.onMessageArrival` in `@asgard-js/core`.
+   */
+  onMessageArrival?: ChannelConfig['onMessageArrival'];
   /**
    * Fired once per consent reply the backend has accepted, with the answers that were sent — from the
    * built-in consent card and from a direct `replyToolCallConsents` call alike (asgard-freyr-pm#901).
@@ -227,6 +234,7 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
     onSseMessage,
     onAuthError,
     onSseError,
+    onMessageArrival,
     onToolCallConsentReply,
     onBeforeSendMessage,
     onChannelReady,
@@ -284,6 +292,15 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
       // channel of ours it belongs on. Re-raising it here would break the run it was reporting.
     }
   }, []);
+
+  // Read through a ref: the channel keeps the callback it was created with, and an inline callback from the host
+  // must not rebuild the channel to stay current.
+  const onMessageArrivalRef = useRef(onMessageArrival);
+  onMessageArrivalRef.current = onMessageArrival;
+  const handleMessageArrival = useCallback(
+    (message: ConversationBotMessage): void => notify(() => onMessageArrivalRef.current?.(message)),
+    [notify],
+  );
 
   const makeStatesObserver = useCallback(
     () =>
@@ -370,6 +387,7 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
             conversation,
             channelTitle: channelTitleSeed,
             statesObserver: makeStatesObserver(),
+            onMessageArrival: handleMessageArrival,
           },
           resolvedPayload,
           {
@@ -464,6 +482,7 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
       onSseError,
       onBeforeSendMessage,
       makeStatesObserver,
+      handleMessageArrival,
       notify,
     ],
   );
@@ -499,11 +518,21 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
       conversation,
       channelTitle: channelTitleSeed,
       statesObserver: makeStatesObserver(),
+      onMessageArrival: handleMessageArrival,
     });
 
     setIsOpen(true);
     setChannel(channel);
-  }, [isPreviewMode, client, customChannelId, customMessageId, initMessages, channelTitleSeed, makeStatesObserver]);
+  }, [
+    isPreviewMode,
+    client,
+    customChannelId,
+    customMessageId,
+    initMessages,
+    channelTitleSeed,
+    makeStatesObserver,
+    handleMessageArrival,
+  ]);
 
   // F-015 — join an existing channel: replay the server transcript (F-014) and seed the title from
   // metadata (F-016) without deleting or opening anything. `titleSeed` comes from `GET /channel/metadata`.
@@ -538,6 +567,7 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
             // through so replaying a finished conversation does not present as generation in progress.
             runState: runStateSeed,
             statesObserver: makeStatesObserver(),
+            onMessageArrival: handleMessageArrival,
           },
           {
             onSseError(error) {
@@ -584,6 +614,7 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
       onSseError,
       notify,
       makeStatesObserver,
+      handleMessageArrival,
     ],
   );
 

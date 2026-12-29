@@ -33,7 +33,7 @@ import { RunIndicatorSlot } from './running-indicator';
 import { ServiceErrorState } from './service-error-state';
 import { DropZoneOverlay } from './drop-zone-overlay/drop-zone-overlay';
 import { SandboxLaunchHud } from './sandbox-launch-hud';
-import { ChatbotFileExplorerAside, FileExplorerArrivalBridge } from './chatbot-file-explorer';
+import { ChatbotFileExplorerAside, FileExplorerArrivalBridge, openFileTargets } from './chatbot-file-explorer';
 import { SandboxDownloadProvider } from '../sandbox-download/sandbox-download-context';
 import { ChatbotSandboxBrowserAside, SandboxBrowserArrivalBridge } from './chatbot-sandbox-browser';
 import { useSandboxBrowserController } from '../../hooks/use-sandbox-browser-controller';
@@ -125,6 +125,18 @@ export interface ChatbotProps extends AsgardTemplateContextValue {
   /** Host handler for a `sandbox://<name>/open-file` card (F-020) — the File Explorer destination (F-021). */
   onSandboxOpenFile?: (sandboxName: string, absolutePath: string) => void;
   /**
+   * Called when the agent pushes a new `open-file` card, without a click (TASK-009) — for a host that places its
+   * own explorer with `fileExplorer="off"` and wants to open or announce the file. Never called for a click; that
+   * is `onSandboxOpenFile`. It is called whatever `fileExplorer` is set to, and it opens nothing by itself.
+   *
+   * Once per card. A card counts as new only when it is produced while the conversation is open: cards that were
+   * already there when the user reloads, comes back or switches conversation are not reported. If the agent is
+   * still running at that moment, the cards it produces afterwards are.
+   *
+   * To leave a file the user is editing alone, check `isEditing` on the explorer controller.
+   */
+  onSandboxOpenFileArrival?: (sandboxName: string, absolutePath: string) => void;
+  /**
    * Host handler for a `sandbox://<name>/open-folder` card (F-034) — the File Explorer **tree** destination:
    * the directory is unfolded and selected, and nothing is read or watched. Separate from `onSandboxOpenFile`
    * because a directory cannot go through the viewer at all (the backend refuses `fs/file` and `fs/watch`).
@@ -151,8 +163,8 @@ export interface ChatbotProps extends AsgardTemplateContextValue {
   /**
    * Built-in File Explorer side panel (F-021). `'builtin'` (default) is the stock layout of AC6 — a folder
    * toggle on the header, opening a right-side aside. `'off'` opts out of both so the consumer can place the
-   * exported `<FileExplorerPanel>` wherever it likes (AC7). Either way an `open-file` / `open-folder` card hits
-   * the panel via the shared controller.
+   * exported `<FileExplorerPanel>` wherever it likes (AC7). The cards then reach that panel only through the host:
+   * wire `onSandboxOpenFile` / `onSandboxOpenFolder` for clicks, and `onSandboxOpenFileArrival` for new cards.
    */
   fileExplorer?: 'builtin' | 'off';
   /**
@@ -418,6 +430,7 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
     channelTitleHidden,
     onSandboxOpenBrowser,
     onSandboxOpenFile,
+    onSandboxOpenFileArrival,
     onSandboxOpenFolder,
     sandboxBrowserOpenTarget,
     disabledActionTooltip,
@@ -478,6 +491,16 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
     (sandboxName: string, absolutePath: string): void =>
       handleSandboxOpenFile(sandboxName, absolutePath, mayRevealFileExplorer()),
     [handleSandboxOpenFile, mayRevealFileExplorer],
+  );
+
+  // TASK-009 — separate from the bridge that drives the built-in panel: that one scans the conversation and cannot
+  // tell a new card from one in the history.
+  const handleMessageArrival = useCallback(
+    (message: ConversationMessage): void =>
+      openFileTargets(message).forEach(({ sandboxName, absolutePath }) =>
+        onSandboxOpenFileArrival?.(sandboxName, absolutePath),
+      ),
+    [onSandboxOpenFileArrival],
   );
 
   const handleFolderCardArrival = useCallback(
@@ -709,6 +732,7 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
             onSseMessage={onSseMessage}
             onAuthError={onAuthError}
             onSseError={onSseError}
+            onMessageArrival={handleMessageArrival}
             onToolCallConsentReply={onToolCallConsentReply}
             onBeforeSendMessage={onBeforeSendMessage}
             onMessageSent={onMessageSent}
