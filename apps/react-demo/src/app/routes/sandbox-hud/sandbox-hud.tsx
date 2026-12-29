@@ -31,6 +31,12 @@ export function SandboxHud(): ReactNode {
         <button type="button" className={styles.button} onClick={(): void => send('熱啟動 warm sandbox（<1s ready）')}>
           熱啟動（1s 內就 ready → HUD 全程靜音）
         </button>
+        <button type="button" className={styles.button} onClick={(): void => send('提前結束（模擬 ready 前就結束）')}>
+          提前結束（沒有 ready，~2.6s 後 run 結束 → HUD 立即消失）
+        </button>
+        <button type="button" className={styles.button} onClick={(): void => send('啟動中斷線（模擬連線中斷）')}>
+          啟動中斷線（~2.6s 後連線中斷 → HUD 立即消失）
+        </button>
         <span className={styles.hint}>冷啟動看右下角 HUD；熱啟動應完全不閃</span>
       </div>
 

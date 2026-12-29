@@ -76,7 +76,7 @@ function suggestionEvent(suggestion: string): SseResponse<EventType> {
   } as unknown as SseResponse<EventType>;
 }
 
-function runEvent(kind: EventType.INIT | EventType.ERROR): SseResponse<EventType> {
+function runEvent(kind: EventType.INIT | EventType.DONE | EventType.ERROR): SseResponse<EventType> {
   return {
     eventType: kind,
     requestId: 'req-1',
@@ -266,15 +266,44 @@ describe('Channel — sandbox phase store (F-018)', () => {
   });
 
   it('R1: launch → launching, ready → ready (last event wins)', async () => {
-    const channel = makeChannel([sandboxEvent('launch')]);
+    const channel = makeChannel([sandboxEvent('launch'), sandboxEvent('ready')]);
+    const emissions: string[] = [];
+    const sub = channel.sandboxPhase$.subscribe(p => emissions.push(p));
     await channel.sendMessage({ text: 'hi' });
-    expect(channel.getSandboxPhase()).toBe('launching');
+    expect(emissions).toEqual(['idle', 'launching', 'ready']);
+    sub.unsubscribe();
     channel.close();
+  });
 
-    const channel2 = makeChannel([sandboxEvent('launch'), sandboxEvent('ready')]);
-    await channel2.sendMessage({ text: 'hi' });
-    expect(channel2.getSandboxPhase()).toBe('ready');
-    channel2.close();
+  it('BUG-011: a run that ends while launching resets the phase to idle', async () => {
+    const channel = makeChannel([sandboxEvent('launch'), runEvent(EventType.DONE)]);
+    await channel.sendMessage({ text: 'hi' });
+    expect(channel.getSandboxPhase()).toBe('idle');
+    channel.close();
+  });
+
+  it('BUG-011: a connection that fails while launching resets the phase to idle', async () => {
+    const client = {
+      fetchSse(_payload: FetchSsePayload, options?: FetchSseOptions): void {
+        options?.onSseMessage?.(sandboxEvent('launch'));
+        options?.onSseError?.(new Error('network error'));
+      },
+    } as unknown as IAsgardServiceClient;
+    const channel = Channel.create({
+      client,
+      customChannelId: 'ch',
+      conversation: new Conversation({ messages: new Map() }),
+    });
+    await expect(channel.sendMessage({ text: 'hi' })).rejects.toThrow('network error');
+    expect(channel.getSandboxPhase()).toBe('idle');
+    channel.close();
+  });
+
+  it('BUG-011: a run that ends after ready keeps the phase, so the HUD can finish its ready beat', async () => {
+    const channel = makeChannel([sandboxEvent('launch'), sandboxEvent('ready'), runEvent(EventType.DONE)]);
+    await channel.sendMessage({ text: 'hi' });
+    expect(channel.getSandboxPhase()).toBe('ready');
+    channel.close();
   });
 
   it('R1: resets to idle on run init and error', async () => {
@@ -294,8 +323,8 @@ describe('Channel — sandbox phase store (F-018)', () => {
     const emissions: string[] = [];
     const sub = channel.sandboxPhase$.subscribe(p => emissions.push(p));
     await channel.sendMessage({ text: 'hi' });
-    // initial idle, then launching once — message deltas do not re-notify (distinctUntilChanged).
-    expect(emissions).toEqual(['idle', 'launching']);
+    // idle, launching once, idle at the end of the run — message deltas do not re-notify (distinctUntilChanged).
+    expect(emissions).toEqual(['idle', 'launching', 'idle']);
     sub.unsubscribe();
     channel.close();
   });

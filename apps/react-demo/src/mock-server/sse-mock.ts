@@ -1466,6 +1466,8 @@ function sandboxFact(kind: 'launch' | 'ready'): Record<string, unknown> {
 // F-018 sandbox launch HUD demo. `launch` → gap → `ready` wrapped around a normal message run. A "warm"
 // send (text contains 熱 / warm) reaches ready in ~300ms so the HUD never crosses the 1s threshold and
 // stays silent; any other ("cold") send holds launch ~2.6s so the HUD floats in, then rings out on ready.
+// A send that contains 提前結束 or 斷線 never gets `ready` (BUG-011): the run ends, or the connection is cut
+// without a terminal event, while the sandbox is launching.
 // Reused (BUG-006) by the /join-init route's restore/init scenarios — `customChannelId` is a parameter so
 // the emitted frames carry whichever channel actually made the request.
 async function handleSandboxHudMock(
@@ -1498,6 +1500,20 @@ async function handleSandboxHudMock(
 
   // Warm: ready before the 1s threshold (HUD stays silent). Cold: held well past it (HUD shows).
   await sleep(warm ? 300 : 2600);
+
+  if (text.includes('斷線')) {
+    res.destroy();
+
+    return;
+  }
+
+  if (text.includes('提前結束')) {
+    writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+    res.end();
+
+    return;
+  }
+
   writeEvent(res, { ...header, eventType: 'asgard.sandbox.ready', fact: sandboxFact('ready') });
 
   // A short answer once the sandbox is up, so there is chat content and the run seam indicator lights

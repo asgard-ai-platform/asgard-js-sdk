@@ -514,8 +514,8 @@ export default class Channel {
 
         // F-018 — sandbox cold-start phase, derived from the last sandbox event. Run-level (not a
         // conversation message); folds identically on live and on rejoin replay (replay-safe). Reset to
-        // idle on run init (fresh run re-arms) and error (collapse); `done` is left to the react latch so
-        // the ready-beat / fade-out can finish (happy path: `done` arrives after `ready`).
+        // idle on run init (fresh run re-arms) and error (collapse); the end of the run is handled in
+        // `settleRun`.
         this.updateSandboxPhase(response.eventType);
 
         // F-019 — a `sandbox.launch` frame is only a hint: record the name as pending and schedule a
@@ -582,6 +582,10 @@ export default class Channel {
     this.runStatusSubject.next(IDLE_RUN_STATUS);
     this.currentUserMessageId = undefined;
     this.currentRun = undefined;
+
+    // BUG-011 — no `ready` can arrive once the run is over, however it ended (a lost connection sends no
+    // frame at all). `ready` is left alone so the HUD can finish its ready beat and fade-out.
+    if (this.sandboxPhaseSubject.value === 'launching') this.sandboxPhaseSubject.next('idle');
 
     // F-020 AC10 / F-023 — a suspended turn is rolled back, so whatever was mid-flight gets no closing
     // frame of its own: a tool-call would spin as `running` forever and a thinking block would stay

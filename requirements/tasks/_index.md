@@ -158,3 +158,5 @@ None — awaiting task selection.
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
 | `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
+| `BUILD-110`  | Clear the Sandbox Launch HUD When the Run Ends Before Ready | S        | done   | [BUILD-110-sandbox-hud-run-end.md](./BUILD-110-sandbox-hud-run-end.md)                                   |
+| `REVIEW-110` | Review: Clear the Sandbox Launch HUD at Run End             | —        | done   | [REVIEW-110-sandbox-hud-run-end.md](./REVIEW-110-sandbox-hud-run-end.md)                                 |
