@@ -334,6 +334,13 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
     return;
   }
 
+  // F-042 / BUG-017 — the thread-scroll channels.
+  if (isThreadScrollChannel(customChannelId)) {
+    await handleThreadScrollSse(req, res, payload, customChannelId);
+
+    return;
+  }
+
   // F-038 — the download-card channels own their NUDGE (shared server-side wake state, fault injection).
   if (isSandboxDownloadChannel(customChannelId)) {
     await handleSandboxDownloadSse(res, payload, customChannelId);
@@ -2054,6 +2061,12 @@ async function handleMockTranscriptRejoin(req: IncomingMessage, res: ServerRespo
     return;
   }
 
+  if (isThreadScrollChannel(customChannelId)) {
+    await handleThreadScrollRejoin(req, res, customChannelId);
+
+    return;
+  }
+
   const header: CommonHeader = {
     requestId: randomUUID(),
     namespace: NAMESPACE,
@@ -2476,6 +2489,19 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
             },
           ],
         },
+      }),
+    );
+
+    return;
+  }
+
+  if (isThreadScrollChannel(customChannelId) && threadScrollChannel(customChannelId).history.length > 0) {
+    const { running } = threadScrollChannel(customChannelId);
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        data: { title: '對話捲動', runState: running ? 'RUNNING' : 'IDLE', launchedSandboxes: [] },
       }),
     );
 
@@ -3809,4 +3835,277 @@ export async function handleSandboxDownloadFs(req: IncomingMessage, res: ServerR
   }
 
   res.end();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// F-042 / BUG-017 — where the thread scrolls (/thread-scroll). `thread-scroll-new-*` starts empty and
+// `thread-scroll-existing-*` starts with three turns, ending on a canvas. A run belongs to the channel, not to the
+// connection that started it, so leaving, reloading and coming back all work while the agent is replying. As on the
+// real backend, starts and deltas reach only the connections that are open; the history keeps the completes.
+// ---------------------------------------------------------------------------------------------------
+
+interface ThreadScrollChannel {
+  history: object[];
+  running: boolean;
+  viewers: Set<ServerResponse>;
+}
+
+const threadScrollChannels = new Map<string, ThreadScrollChannel>();
+
+const THREAD_SCROLL_QUESTIONS: MockQuestion[] = [
+  ...QUESTION_CARD,
+  {
+    question: '每週可以投入多少時間？',
+    header: '投入時間',
+    multiSelect: false,
+    options: [
+      { label: '兩小時以內', description: '只做最必要的部分。' },
+      { label: '半天', description: '可以同時推進一到兩個項目。' },
+      { label: '一天以上', description: '照完整計畫進行。' },
+    ],
+  },
+];
+
+const THREAD_SCROLL_PROSE = Array.from(
+  { length: 14 },
+  (_, i) =>
+    `${i + 1}. 開始之前，先把現況整理清楚：有哪些資料、誰在使用、多久更新一次。` +
+    '這一步看起來很慢，但是可以避免後面重做。整理完之後，再決定要先處理哪一個部分。',
+).join('\n\n');
+
+const THREAD_SCROLL_TABLE = [
+  '下面是一次畫出來的長表格：',
+  '',
+  '| 批次 | 開始 | 結果 |',
+  '| --- | --- | --- |',
+  ...Array.from({ length: 40 }, (_, i) => `| ${i + 1} | ${String(i % 24).padStart(2, '0')}:00 | 完成 |`),
+].join('\n');
+
+function isThreadScrollChannel(customChannelId: string): boolean {
+  return customChannelId.startsWith('thread-scroll-');
+}
+
+function threadScrollEvent(customChannelId: string, eventType: string, fact: object): object {
+  return { ...threadScrollHeader(customChannelId), eventType, fact: { ...emptyFact(), ...fact } };
+}
+
+function threadScrollHeader(customChannelId: string): CommonHeader {
+  return {
+    requestId: 'thread-scroll-run',
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+  };
+}
+
+function threadScrollUser(customChannelId: string, text: string, customMessageId: string): object {
+  return threadScrollEvent(customChannelId, 'asgard.message.user', {
+    messageUser: { messageId: randomUUID(), text, customMessageId, blobIds: [] },
+  });
+}
+
+function threadScrollText(customChannelId: string, text: string, messageId: string = randomUUID()): object {
+  return messageFrame(
+    threadScrollHeader(customChannelId),
+    'asgard.message.complete',
+    messageId,
+    '',
+    text,
+    TEXT_TEMPLATE(text),
+  );
+}
+
+function threadScrollQuestions(customChannelId: string, questions: MockQuestion[]): object {
+  const plain = questionPlainText(questions);
+
+  return messageFrame(threadScrollHeader(customChannelId), 'asgard.message.complete', randomUUID(), '', plain, {
+    type: 'QUESTION',
+    text: plain,
+    questions,
+  });
+}
+
+function threadScrollCanvas(
+  customChannelId: string,
+  phase: 'Start' | 'Delta' | 'Complete',
+  messageId: string,
+  text: string,
+): object {
+  return threadScrollEvent(customChannelId, `asgard.message.canvas.${phase.toLowerCase()}`, {
+    [`messageCanvas${phase}`]: {
+      message: {
+        messageId,
+        replyToCustomMessageId: '',
+        payload: null,
+        isDebug: false,
+        idx: null,
+        text,
+        template: phase === 'Complete' ? { type: 'CANVAS', title: CANVAS_TITLE, canvas: { html: text } } : null,
+      },
+    },
+  });
+}
+
+function threadScrollChannel(customChannelId: string): ThreadScrollChannel {
+  const existing = threadScrollChannels.get(customChannelId);
+  if (existing) return existing;
+
+  const id = customChannelId;
+  const seeded = id.startsWith('thread-scroll-existing-');
+  const created: ThreadScrollChannel = {
+    running: false,
+    viewers: new Set(),
+    history: seeded
+      ? [
+          threadScrollUser(id, '我想整理公司的訂單資料，先問我幾個問題。', 'seed-1'),
+          threadScrollQuestions(id, THREAD_SCROLL_QUESTIONS),
+          threadScrollUser(id, '資料儲存：PostgreSQL；首版範圍：背景任務；投入時間：半天', 'seed-2'),
+          threadScrollText(id, MARKDOWN_STREAM_TEXT),
+          threadScrollText(id, THREAD_SCROLL_TABLE),
+          threadScrollUser(id, '把流程畫出來。', 'seed-3'),
+          threadScrollCanvas(id, 'Complete', randomUUID(), CANVAS_FRAGMENT),
+          threadScrollText(id, '這就是目前的流程，最後一行在這裡。'),
+        ]
+      : [],
+  };
+  threadScrollChannels.set(id, created);
+
+  return created;
+}
+
+function openThreadScrollStream(req: IncomingMessage, res: ServerResponse): void {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  req.socket.once('close', () => threadScrollChannels.forEach(channel => channel.viewers.delete(res)));
+}
+
+async function handleThreadScrollRejoin(
+  req: IncomingMessage,
+  res: ServerResponse,
+  customChannelId: string,
+): Promise<void> {
+  const channel = threadScrollChannel(customChannelId);
+  const write = (event: object, i: number): void => void res.write(`id: ${i + 1}\ndata: ${JSON.stringify(event)}\n\n`);
+
+  openThreadScrollStream(req, res);
+
+  if (channel.running) {
+    channel.history.forEach(write);
+    channel.viewers.add(res);
+
+    return;
+  }
+
+  // In two parts, like the traces in BUG-017: the card collapses and most of the height arrives in the second one.
+  channel.history.slice(0, 2).forEach(write);
+  await sleep(120);
+  channel.history.slice(2).forEach((event, i) => write(event, i + 2));
+  writeEvent(res, threadScrollEvent(customChannelId, 'asgard.run.init', { runInit: {} }));
+  writeEvent(res, threadScrollEvent(customChannelId, 'asgard.run.done', { runDone: {} }));
+  res.end();
+}
+
+async function handleThreadScrollSse(
+  req: IncomingMessage,
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  const id = customChannelId;
+  const channel = threadScrollChannel(id);
+  const header = threadScrollHeader(id);
+  const text = (payload.text ?? '').trim();
+  const live = (event: object): void => channel.viewers.forEach(viewer => writeEvent(viewer, event));
+  const store = (event: object): void => {
+    channel.history.push(event);
+    live(event);
+  };
+
+  const say = async (reply: string, stepMs = 12): Promise<void> => {
+    const messageId = randomUUID();
+
+    live(messageFrame(header, 'asgard.message.start', messageId, '', '', TEXT_TEMPLATE('')));
+    for (const chunk of chunkText(reply)) {
+      await sleep(stepMs);
+      live(messageFrame(header, 'asgard.message.delta', messageId, '', chunk, null));
+    }
+
+    await sleep(60);
+    store(threadScrollText(id, reply, messageId));
+  };
+
+  const think = async (): Promise<void> => {
+    const messageId = randomUUID();
+
+    live(thinkingFrame(header, 'asgard.message.thinking.start', messageId, '', ''));
+    for (const chunk of THINKING_CHUNKS) {
+      await sleep(60);
+      live(thinkingFrame(header, 'asgard.message.thinking.delta', messageId, '', chunk));
+    }
+
+    store(thinkingFrame(header, 'asgard.message.thinking.complete', messageId, '', THINKING_CHUNKS.join('')));
+  };
+
+  const useTools = async (count: number, offset = 0): Promise<void> => {
+    for (let i = offset; i < offset + count; i++) {
+      const call = { toolsetName: '', toolName: 'Read', parameter: { file_path: `/work/report-${i + 1}.md` } };
+
+      live(toolStartFrame(header, `scroll-${channel.history.length}`, i, call));
+      await sleep(120);
+      store(toolCompleteFrame(header, `scroll-${channel.history.length}`, i, call, { ok: true }));
+      await sleep(60);
+    }
+  };
+
+  openThreadScrollStream(req, res);
+  channel.viewers.add(res);
+  channel.running = true;
+
+  if (!isOpeningTurn(payload)) channel.history.push(threadScrollUser(id, text, payload.customMessageId ?? ''));
+
+  live(threadScrollEvent(id, 'asgard.run.init', { runInit: {} }));
+  await sleep(200);
+
+  if (isOpeningTurn(payload)) {
+    store(threadScrollText(id, id.includes('-tall-welcome') ? THREAD_SCROLL_PROSE : '嗨，按上面的按鈕送出訊息。'));
+  } else if (text.includes('謝謝')) {
+    await say('不客氣！');
+  } else if (text.includes('先說明') || text.includes('一題')) {
+    await say(THREAD_SCROLL_PROSE);
+    await sleep(200);
+    store(threadScrollQuestions(id, text.includes('一題') ? QUESTION_CARD_SINGLE : THREAD_SCROLL_QUESTIONS));
+    await sleep(300);
+    await say('選好之後按送出，我就開始安排。');
+  } else if (text.includes('問我')) {
+    store(threadScrollQuestions(id, THREAD_SCROLL_QUESTIONS));
+    await sleep(300);
+    await say('選好之後按送出，我就開始安排。');
+  } else if (text.includes('畫')) {
+    const messageId = randomUUID();
+
+    if (text.includes('先寫')) await say(THREAD_SCROLL_PROSE);
+
+    live(threadScrollCanvas(id, 'Start', messageId, ''));
+    for (let i = 0; i < CANVAS_FRAGMENT.length; i += 40) {
+      await sleep(20);
+      live(threadScrollCanvas(id, 'Delta', messageId, CANVAS_FRAGMENT.slice(i, i + 40)));
+    }
+
+    store(threadScrollCanvas(id, 'Complete', messageId, CANVAS_FRAGMENT));
+    await sleep(200);
+    await say(THREAD_SCROLL_PROSE);
+  } else if (text.includes('步驟')) {
+    await think();
+    await useTools(4);
+    await say(THREAD_SCROLL_PROSE);
+    await useTools(4, 4);
+    await say(MARKDOWN_STREAM_TEXT);
+  } else {
+    await say(`${MARKDOWN_STREAM_TEXT}\n\n${THREAD_SCROLL_PROSE}`);
+  }
+
+  await sleep(60);
+  live(threadScrollEvent(id, 'asgard.run.done', { runDone: {} }));
+  channel.running = false;
+  channel.viewers.forEach(viewer => viewer.end());
+  channel.viewers.clear();
 }

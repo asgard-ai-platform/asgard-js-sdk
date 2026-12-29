@@ -70,6 +70,7 @@ const navItems = [
   { to: '/prompt-suggestion', label: 'Prompt Suggestion (F-028)' },
   { to: '/needs-input', label: 'Needs-Input Callout (F-041)' },
   { to: '/long-message', label: 'Long Bot Message (sdk-pm#145)' },
+  { to: '/thread-scroll', label: 'Thread Scroll: Pin and Follow (F-042)' },
   { to: '/question-template', label: 'Question Card (F-029)' },
   { to: '/attachment-rejoin', label: 'Replayed attachments (#448)' },
   { to: '/canvas-card', label: 'Canvas Card (F-030)' },
