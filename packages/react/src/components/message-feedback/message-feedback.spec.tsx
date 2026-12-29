@@ -307,25 +307,21 @@ describe('BUG-012 — keyboard focus stays in the dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('Tab on the last control goes to the first, Shift+Tab on the first goes to the last', () => {
+  // Safari's own Tab skips checkboxes and buttons, so a trap that only acts on the last button never runs there.
+  it('walks every control on Tab and Shift+Tab, wraps at both ends, and leaves no step to the browser', () => {
     mount();
     fireEvent.click(good());
 
-    submitButton().focus();
-    fireEvent.keyDown(submitButton(), { key: 'Tab' });
-    expect(document.activeElement).toBe(textarea());
+    const walk = (init: { shiftKey?: boolean }): Element[] =>
+      Array.from({ length: 4 }, () => {
+        // `fireEvent` returns false when the handler prevented the default.
+        expect(fireEvent.keyDown(document.activeElement as Element, { key: 'Tab', ...init })).toBe(false);
 
-    fireEvent.keyDown(textarea(), { key: 'Tab', shiftKey: true });
-    expect(document.activeElement).toBe(submitButton());
-  });
+        return document.activeElement as Element;
+      });
 
-  it('leaves Tab between the other controls to the browser', () => {
-    mount();
-    fireEvent.click(good());
-
-    // `fireEvent` returns false when the handler prevented the default.
-    expect(fireEvent.keyDown(textarea(), { key: 'Tab' })).toBe(true);
-    expect(fireEvent.keyDown(submitButton(), { key: 'Tab', shiftKey: true })).toBe(true);
+    expect(walk({})).toEqual([checkbox(), cancelButton(), submitButton(), textarea()]);
+    expect(walk({ shiftKey: true })).toEqual([submitButton(), cancelButton(), checkbox(), textarea()]);
   });
 
   it('takes focus itself when a part that is not a control is clicked, without becoming a tab stop', () => {

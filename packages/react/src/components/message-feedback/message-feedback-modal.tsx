@@ -34,9 +34,10 @@ export interface MessageFeedbackModalProps {
  * bare 👍 into a signal the agent hears), then Cancel / Submit. Focus lands on the textarea on open;
  * Escape and a click on the backdrop cancel.
  *
- * Escape is handled on the dialog, so it only works while focus is inside: Tab wraps around, the card takes
- * focus when a part of it that is not a control is clicked, and controls in flight are `aria-disabled` rather
- * than `disabled` — the browser drops focus to `<body>` when the focused control is disabled (BUG-012).
+ * Escape is handled on the dialog, so it only works while focus is inside (BUG-012). The dialog moves focus on
+ * every Tab itself, because Safari's own Tab skips checkboxes and buttons. The card takes focus when a part of
+ * it that is not a control is clicked. Controls in flight are `aria-disabled` rather than `disabled`, because
+ * the browser drops focus to `<body>` when the focused control is disabled.
  */
 export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNode {
   const { verdict, locale, onCancel, onSubmit } = props;
@@ -118,17 +119,12 @@ export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNod
       }
 
       if (event.key === 'Tab' && formRef.current) {
-        const controls = formRef.current.querySelectorAll<HTMLElement>('textarea, input, button');
-        const first = controls[0];
-        const last = controls[controls.length - 1];
-        const leaving = event.shiftKey
-          ? event.target === first || event.target === formRef.current
-          : event.target === last;
+        const controls = Array.from(formRef.current.querySelectorAll<HTMLElement>('textarea, input, button'));
+        const current = controls.indexOf(event.target as HTMLElement); // -1 when the card itself has focus
+        const next = event.shiftKey ? Math.max(current, 0) - 1 : (current + 1) % controls.length;
 
-        if (leaving) {
-          event.preventDefault();
-          (event.shiftKey ? last : first).focus();
-        }
+        event.preventDefault();
+        controls.at(next)?.focus();
       }
     },
     [onCancel, submitting],
