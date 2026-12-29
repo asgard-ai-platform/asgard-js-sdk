@@ -63,11 +63,12 @@
   // strip clipped away). A tall thread still cannot shrink the strip — `flex-shrink: 0` bounds only its
   // own content.
   max-height: 50%;
-  // Flex column so the cap propagates *into* the panels: each one shrinks and scrolls its own list
-  // instead of the first one eating the space and pushing the second out of sight. Before this, the
-  // strip was the only scroll box, so a two-panel run (measured: subagent 153px + task 119px against a
-  // 240px cap) left the Task list showing its header and one row — its other two rows were only
-  // reachable by scrolling a strip that gave no sign it could scroll.
+  // Flex column so the cap propagates *into* the panels: the content box below shrinks to the cap and
+  // splits it, and each panel scrolls its own list instead of the first one eating the space and pushing
+  // the second out of sight. Before this, the strip was the only scroll box, so a two-panel run
+  // (measured: subagent 153px + task 119px against a 240px cap) left the Task list showing its header and
+  // one row — its other two rows were only reachable by scrolling a strip that gave no sign it could
+  // scroll.
   display: flex;
   flex-direction: column;
   // Safety net only. The panels now fit by shrinking, so this no longer fires in normal use — it still
@@ -97,11 +98,16 @@
     padding-inline: styles.$chat-gutter;
     max-width: styles.$chat-content-max-width;
     box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    // Let the panels below shrink: a flex item's default `min-height: auto` floors it at its content.
+    // BUG-013 — grid, not flex, because of how each one splits a height that is too small. Flex shrinks the
+    // panels in proportion to their content, so a long checklist squeezed a one-row Subagent panel down to
+    // its title row (measured: list 0px). These tracks grow equally from 0 up to their content height, so
+    // each panel gets half, and what one panel does not need goes to the other.
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(0, max-content);
+    // Let this box shrink to the strip's cap: a flex item's default `min-height: auto` floors it at its content.
     min-height: 0;
-    // Column layout → the visible vertical spacing between the Subagent and Task panels is the row-gap.
+    // The visible vertical spacing between the Subagent and Task panels is the row-gap.
     // 12px to match the chat-kit prototype (both panels carry `mb-3`). (`gap` shorthand would also set an
     // unused `column-gap`; use `row-gap` so only the axis that matters is styled.)
     row-gap: 12px;

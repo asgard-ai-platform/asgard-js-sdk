@@ -9,8 +9,8 @@
   border: 1px solid var(--asgard-tool-call-border, #333);
   border-radius: 8px;
   background-color: var(--asgard-tool-call-item-bg, #1a1a1a);
-  // See the SubagentList card: the docked strip caps its height, so this card shrinks and scrolls its own
-  // list rather than being pushed below the fold by the panel above it.
+  // See the SubagentList card: the docked strip gives this card a share of its capped height, and the list
+  // scrolls itself when that share is smaller than its content.
   display: flex;
   flex-direction: column;
   min-height: 0;
