@@ -341,6 +341,12 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
     return;
   }
 
+  if (isNarrowPanelsChannel(customChannelId)) {
+    await handleNarrowPanelsSse(res, payload, customChannelId);
+
+    return;
+  }
+
   // F-021 AC4 — NUDGE: an invisible turn (empty text, no message frames). Wakes an idle sandbox: the mock
   // records the channel as nudged (so the next metadata refetch reports a live sandbox) and emits
   // sandbox.launch → ready. The SDK's launch handler auto-refetches metadata → the dropdown refills.
@@ -2054,6 +2060,12 @@ async function handleMockTranscriptRejoin(req: IncomingMessage, res: ServerRespo
     return;
   }
 
+  if (isNarrowPanelsChannel(customChannelId)) {
+    handleNarrowPanelsRejoin(res, customChannelId);
+
+    return;
+  }
+
   const header: CommonHeader = {
     requestId: randomUUID(),
     namespace: NAMESPACE,
@@ -2453,6 +2465,12 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
 
   if (isSandboxDownloadChannel(customChannelId)) {
     handleSandboxDownloadMetadata(res);
+
+    return;
+  }
+
+  if (isNarrowPanelsChannel(customChannelId)) {
+    handleNarrowPanelsMetadata(res);
 
     return;
   }
@@ -3809,4 +3827,175 @@ export async function handleSandboxDownloadFs(req: IncomingMessage, res: ServerR
   }
 
   res.end();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// TASK-008 — side panels in a narrow shell (/narrow-panels). Every `narrow-panels-*` channel exists, has one
+// live sandbox with both a file system and a browser, and replays one card of each kind. The page's buttons
+// send the words below, which make another card arrive or ask for tool consent.
+// ---------------------------------------------------------------------------------------------------
+
+const NARROW_PANELS_SANDBOX = 'sbx-demo';
+
+const NARROW_PANELS_CARDS: Record<string, { title: string; text: string; uri: string }> = {
+  檔案: {
+    title: '開啟檔案 README.md',
+    text: '在檔案總管預覽這個檔案',
+    uri: `sandbox://${NARROW_PANELS_SANDBOX}/open-file?absolute_path=${encodeURIComponent(
+      '/home/user/project/README.md',
+    )}`,
+  },
+  資料夾: {
+    title: '開啟資料夾 archive',
+    text: '在檔案總管展開這個資料夾',
+    uri: `sandbox://${NARROW_PANELS_SANDBOX}/open-folder?absolute_path=${encodeURIComponent(
+      '/home/user/project/out/archive',
+    )}`,
+  },
+  瀏覽器: {
+    title: '接手瀏覽器',
+    text: '打開 sandbox 的瀏覽器',
+    uri: `sandbox://${NARROW_PANELS_SANDBOX}/open-browser`,
+  },
+};
+
+export function isNarrowPanelsChannel(customChannelId: string): boolean {
+  return customChannelId.startsWith('narrow-panels-');
+}
+
+function narrowPanelsMessage(customChannelId: string, text: string, template: object): object {
+  return {
+    requestId: randomUUID(),
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+    eventType: 'asgard.message.complete',
+    fact: {
+      ...emptyFact(),
+      messageComplete: {
+        message: {
+          messageId: randomUUID(),
+          replyToCustomMessageId: '',
+          text,
+          payload: null,
+          isDebug: false,
+          idx: null,
+          template,
+        },
+      },
+    },
+  };
+}
+
+function narrowPanelsCard(customChannelId: string, kind: string): object {
+  const { title, text, uri } = NARROW_PANELS_CARDS[kind];
+
+  return narrowPanelsMessage(customChannelId, '', {
+    type: 'ATTACHMENT',
+    attachments: [{ title, text, defaultAction: { type: 'uri', uri } }],
+    quickReplies: [],
+  });
+}
+
+function handleNarrowPanelsMetadata(res: ServerResponse): void {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(
+    JSON.stringify({
+      data: {
+        title: '窄畫面的側邊面板',
+        runState: 'IDLE',
+        launchedSandboxes: [
+          {
+            sandboxName: NARROW_PANELS_SANDBOX,
+            sandboxBlueprintName: 'demo-workspace',
+            workingDirectory: '/home/user/project',
+            editorServerEnabled: true,
+            browserEnabled: true,
+          },
+        ],
+      },
+    }),
+  );
+}
+
+function handleNarrowPanelsRejoin(res: ServerResponse, customChannelId: string): void {
+  const frames = Object.keys(NARROW_PANELS_CARDS).map(kind => narrowPanelsCard(customChannelId, kind));
+
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  frames.forEach((event, i) => res.write(`id: seq:${i + 1}\ndata: ${JSON.stringify(event)}\n\n`));
+  res.end();
+}
+
+async function handleNarrowPanelsSse(
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  const header: CommonHeader = {
+    requestId: randomUUID(),
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+  };
+  const text = (payload.text ?? '').trim();
+  const reply = (message: string): void =>
+    writeEvent(res, narrowPanelsMessage(customChannelId, message, { type: 'TEXT', text: message }));
+
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  writeEvent(res, { ...header, eventType: 'asgard.run.init', fact: { ...emptyFact(), runInit: {} } });
+
+  if (payload.action === 'RESPONSE_TOOL_CALL_CONSENT') {
+    reply('收到你的回答，繼續執行。');
+  } else if (text in NARROW_PANELS_CARDS) {
+    await sleep(600);
+    writeEvent(res, narrowPanelsCard(customChannelId, text));
+  } else if (text === '同意') {
+    // Long enough to open a panel first, so the consent arrives while the chat is covered.
+    await sleep(4000);
+    writeEvent(res, {
+      ...header,
+      eventType: 'asgard.tool_call.consent',
+      fact: {
+        ...emptyFact(),
+        toolCallConsent: {
+          processId: randomUUID(),
+          pendingCalls: [
+            {
+              toolCallId: randomUUID(),
+              toolsetName: 'native-tools',
+              toolName: 'Bash',
+              parameter: { command: 'npm run build' },
+              alreadyAllowed: false,
+              reason: '執行建置',
+            },
+          ],
+        },
+      },
+    });
+  } else if (!isOpeningTurn(payload)) {
+    reply('輸入「檔案」「資料夾」「瀏覽器」或「同意」試試看。');
+  }
+
+  writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+  res.end();
+}
+
+/**
+ * `POST /sandbox/{name}/browser/session`, answered by the local neko container that /neko-lab documents. The
+ * login happens here rather than in the page, so the panel runs on the SDK's own transport unmodified.
+ */
+export async function handleMockBrowserSession(res: ServerResponse): Promise<void> {
+  try {
+    const login = await fetch('http://127.0.0.1:18090/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: `demo-${randomUUID().slice(0, 8)}`, password: 'neko' }),
+    });
+    const { token } = (await login.json()) as { token: string };
+
+    fsJson(res, { wsUrl: 'ws://127.0.0.1:18090/api/ws', token });
+  } catch {
+    res.writeHead(502, { 'Content-Type': 'text/plain' });
+    res.end('no local neko container on 127.0.0.1:18090 — see the /neko-lab route');
+  }
 }
