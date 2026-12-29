@@ -25,6 +25,8 @@ export interface FileViewProps {
   watchFile?: FsWatchFile;
   /** Report editing / unsaved-changes state so the host can guard mid-edit panel yanks (F-021 AC10). */
   onDirtyChange?: (dirty: boolean) => void;
+  /** Report whether this view is in edit mode, unsaved changes or not (TASK-009). Reports false on unmount. */
+  onEditingChange?: (editing: boolean) => void;
   /**
    * Download the open file (≈ `GET fs/file`, saved under its own name). Absent → no download button at all, so a
    * consumer mounting this view on its own opts in rather than inheriting a dead control.
@@ -59,8 +61,18 @@ function kindOf(ext: string): FileKind {
  */
 export function FileView(props: FileViewProps): ReactNode {
   const { locale = 'en-US' } = useAsgardTemplateContext();
-  const { sandboxName, file, readFile, onSaveFile, watchFile, onDirtyChange, onDownload, downloadDisabled, onBack } =
-    props;
+  const {
+    sandboxName,
+    file,
+    readFile,
+    onSaveFile,
+    watchFile,
+    onDirtyChange,
+    onEditingChange,
+    onDownload,
+    downloadDisabled,
+    onBack,
+  } = props;
   const ext = extOf(file.name);
   const kind = kindOf(ext);
   // Editing needs somewhere to save to. Without `onSaveFile` the debounced save below would clear the dirty
@@ -104,6 +116,12 @@ export function FileView(props: FileViewProps): ReactNode {
   useEffect(() => {
     return (): void => onDirtyChange?.(false);
   }, [onDirtyChange]);
+
+  useEffect(() => {
+    onEditingChange?.(mode === 'edit');
+
+    return (): void => onEditingChange?.(false);
+  }, [mode, onEditingChange]);
 
   // Watch-and-reload (AC3). Read through a ref so a change in dirty state doesn't tear down the stream.
   const dirtyRef = useRef(dirty);
