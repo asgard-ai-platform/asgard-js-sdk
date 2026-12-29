@@ -160,3 +160,5 @@ None — awaiting task selection.
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
 | `BUILD-112`  | Cover the chat with the side panels on a narrow shell       | M        | done   | [BUILD-112-narrow-shell-panel-cover.md](./BUILD-112-narrow-shell-panel-cover.md)                         |
 | `REVIEW-112` | Review: side panels covering a narrow shell                 | —        | done   | [REVIEW-112-narrow-shell-panel-cover.md](./REVIEW-112-narrow-shell-panel-cover.md)                       |
+| `BUILD-113`  | Tell the host about new open-file cards and edit mode       | M        | done   | [BUILD-113-off-explorer-card-arrival.md](./BUILD-113-off-explorer-card-arrival.md)                       |
+| `REVIEW-113` | Review: open-file card arrival and edit mode                | —        | done   | [REVIEW-113-off-explorer-card-arrival.md](./REVIEW-113-off-explorer-card-arrival.md)                     |
