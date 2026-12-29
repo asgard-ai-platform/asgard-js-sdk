@@ -158,3 +158,5 @@ None — awaiting task selection.
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
 | `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
+| `BUILD-115`  | Keep the draft when a send comes before the channel exists  | S        | done   | [BUILD-115-send-before-channel-exists.md](./BUILD-115-send-before-channel-exists.md)                     |
+| `REVIEW-115` | Review: keep the draft on a send before the channel exists  | —        | done   | [REVIEW-115-send-before-channel-exists.md](./REVIEW-115-send-before-channel-exists.md)                   |
