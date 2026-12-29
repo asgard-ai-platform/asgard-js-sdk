@@ -332,7 +332,7 @@ config: {
 - **channelTitleHidden?**: `boolean` - Hide the channel-title row entirely (shortcut for `renderTitle` returning `null`).
 - **inputPlaceholder**: `string` - Custom placeholder text for the message input field
 - **defaultLinkTarget?**: `'_blank' | '_self' | '_parent' | '_top'` - Default target for opening URIs when not specified by the API. Defaults to `'_blank'` (opens in new tab).
-- **fileExplorer?**: `'builtin' | 'off'` - Whether the SDK mounts its own File Explorer aside. `'builtin'` (default) shows it and lets an arriving `open-file` / `open-folder` card drive it; `'off'` opts out so the consumer can place the exported panel itself, in which case the two `onSandboxOpen*` callbacks below are the only way those cards reach anything. See [Sandbox handoff cards](#sandbox-handoff-cards).
+- **fileExplorer?**: `'builtin' | 'off'` - Whether the SDK mounts its own File Explorer aside. `'builtin'` (default) shows it and lets an arriving `open-file` / `open-folder` card drive it; `'off'` opts out so the consumer can place the exported panel itself, in which case the `onSandboxOpen*` callbacks below are the only way those cards reach anything. See [Sandbox handoff cards](#sandbox-handoff-cards).
 - **autoRevealOnOpenFileCard?**: `boolean` - Whether an arriving `open-file` / `open-folder` card auto-opens the built-in File Explorer aside. Defaults to `true`. Ignored while the explorer has unsaved edits. One flag covers both card kinds — the name predates the folder card and is kept for compatibility. About arrival only: a card that the user clicks always opens the aside. In a shell narrower than 640px, where an open aside covers the chat, an arriving card never opens it, whatever this is set to.
 - **fileExplorerBasePath?**: `string` - Override the File Explorer tree root with an absolute path instead of the sandbox's `workingDirectory`.
 - **fileExplorerMaxUploadBytes?**: `number` - Per-file upload cap for the built-in aside, in bytes. Defaults to the sandbox edge server's own limit; supply your own when that policy changes rather than waiting on an SDK release.
@@ -341,6 +341,7 @@ config: {
 - **sandboxBrowserOpenTarget?**: `'_blank' | '_self' | '_parent' | '_top'` - Where the default `open-browser` handler opens the one-time URL when no panel and no host callback are wired. Defaults to `'_blank'`.
 - **onSandboxOpenBrowser?**: `(sandboxName: string) => void` - Host handler for the `sandbox://<name>/open-browser` card. When set, the SDK defers entirely to it. When neither this nor `sandboxBrowser="builtin"` is set, the card keeps its original behavior of fetching a one-time URL and opening a new tab.
 - **onSandboxOpenFile?**: `(sandboxName: string, absolutePath: string) => void` - Host handler for the `sandbox://<name>/open-file` card — the File Explorer **preview** destination. Fires in addition to the built-in explorer, not instead of it.
+- **onSandboxOpenFileArrival?**: `(sandboxName: string, absolutePath: string) => void` - Called when the agent pushes a **new** `open-file` card, without a click. Use it with `fileExplorer="off"` to open or announce the file in your own panel. Called once per card, never for a click (that is `onSandboxOpenFile`), and never for the cards that were already in the conversation when the user reloads or comes back. It is called whatever `fileExplorer` is set to, and opens nothing by itself. See [When a new file card arrives](#when-a-new-file-card-arrives).
 - **onSandboxOpenFolder?**: `(sandboxName: string, absolutePath: string) => void` - Host handler for the `sandbox://<name>/open-folder` card — the File Explorer **tree** destination: expand that directory and stop there. Deliberately separate from `onSandboxOpenFile` rather than a flag on it, because the two destinations cannot be swapped: the backend refuses both `fs/file` and `fs/watch` for a directory, so routing a folder into the viewer cannot succeed.
 - **saveDownloadedFile?**: `(blob: Blob, fileName: string) => void` - Replace only the "save" step of a `sandbox://<name>/download-file` card — by default the blob goes through `<a download>`, named after the path's basename. Use it where `<a download>` does nothing (some WebViews). Waking the sandbox, waiting for it and reading the file stay with the SDK, because the wake must remain the channel's one shared wake.
 - **disabledActionTooltip?**: `string` - Tooltip on the action cards that cannot work in preview mode (`botProviderEndpoint: 'skip'`). Defaults to the localized "This item can't be opened", which deliberately gives no reason; pass your own sentence to say why (e.g. that this is a shared, read-only conversation). Used as-is for every `locale` — translate it yourself. See [Sandbox handoff cards](#sandbox-handoff-cards).
@@ -2177,6 +2178,47 @@ function ChatWithFiles({ config, channelId, theme }) {
 again, so a recycled sandbox drops off the list. To change this, pass `{ pollMs, refetchOnVisible }` as the
 second argument (`pollMs: 0` stops the poll). `FileExplorerPanel` also takes `onNudge`, `wakePhase`, `basePath`,
 `onClose` and `chrome` (`'card'` or `'flush'`); see `FileExplorerPanelProps`.
+
+### When a new file card arrives
+
+`onSandboxOpenFile` tells you that the user clicked a card. `onSandboxOpenFileArrival` tells you that the agent
+just pushed one, so that you can show the file without a click:
+
+```tsx
+<Chatbot
+  fileExplorer="off"
+  onSandboxOpenFile={(sandboxName, path) => controller.requestFile(sandboxName, path)}
+  onSandboxOpenFileArrival={(sandboxName, path) => {
+    // Leave a file that the user is editing alone.
+    if (controller.isEditing) return;
+
+    controller.requestFile(sandboxName, path);
+  }}
+/>
+```
+
+Which cards count as new:
+
+| Situation                                                                                   | Called?                            |
+| ------------------------------------------------------------------------------------------- | ---------------------------------- |
+| The agent pushes an `open-file` card while the conversation is open                         | Once per card                      |
+| The agent pushes another card for the same file                                             | Once more                          |
+| The user reloads, comes back or switches conversation                                       | Not for the cards already there    |
+| The user reloads while the agent is still running                                           | Only for the cards that come after |
+| The user clicks a card                                                                      | No — `onSandboxOpenFile` is called |
+| An `open-folder`, `open-browser` or `download-file` card, or a file the agent only produced | No                                 |
+
+After a reload the backend does not mark where the history ends. The SDK takes a card as new only after it has
+received an event that is never stored, such as streamed text or the start of a tool call. A card that lands
+between the reload and the first such event is therefore not reported.
+
+The controller has two states about editing, and they answer different questions:
+
+- `controller.isEditing` — the open file is in edit mode. It is `true` as soon as the user switches to edit, and
+  stays `true` after an autosave. It is `false` in preview, for images and read-only sources, and when no file is
+  open or the panel is unmounted. If you hide the panel with CSS only, the file is still open and this does not change.
+- `controller.isEditingDirty` — the open file has changes that are not saved yet. The viewer saves shortly after
+  the user stops typing, so this goes back to `false` while the user is still editing.
 
 ### Read-only sources
 
