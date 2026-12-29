@@ -9,9 +9,8 @@
   border: 1px solid var(--asgard-tool-call-border, #333);
   border-radius: 8px;
   background-color: var(--asgard-tool-call-item-bg, #1a1a1a);
-  // The docked strip caps its own height, so this card has to be able to give ground rather than push
-  // the panel below it out of view. `min-height: 0` lifts the flex-item content floor; the header does
-  // not shrink (below), so the card can never collapse past its own title row.
+  // The docked strip caps its own height and gives this card a share of it. The header keeps its size
+  // (below) and the list takes the rest, scrolling itself when the share is smaller than the content.
   display: flex;
   flex-direction: column;
   min-height: 0;

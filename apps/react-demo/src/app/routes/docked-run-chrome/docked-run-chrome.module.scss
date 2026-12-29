@@ -50,8 +50,14 @@
   font-size: 12px;
 }
 
+// Tall enough for the default shell's fixed 640px — a shorter wrapper lets the shell paint outside it.
 .chatbotContainer {
+  flex-shrink: 0;
+  height: 640px;
+}
+
+.chatbotWide {
   flex: 1;
-  min-width: 0;
-  height: 560px;
+  min-width: 420px;
+  height: 640px;
 }

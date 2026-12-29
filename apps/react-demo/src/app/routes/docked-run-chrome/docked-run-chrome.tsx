@@ -22,6 +22,8 @@ const EXPECTED = [
   '面板內容中途變動（新增 task、狀態轉換）時，thread 的自動捲動不被牽動',
   '長對話下 footer 仍固定在底、thread 內部捲動（版面無回歸）',
   '切「長清單」→ 固定區封頂在 body 區的 50%、自己內部可捲，對話區永遠保住另一半，面板底部捲得到、不被裁掉',
+  '切「長清單」→ 兩個面板平分固定區，用不完的讓給對方：子代理面板完整看得到執行中的那一列，任務列表捲得到最後一筆（BUG-013）',
+  '切「長清單＋4 個子代理」→ 前 3 個已完成，子代理列表自動捲到執行中的那一個；手動捲開後不會被拉回去（BUG-013）',
   '切「無 run chrome」→ 整條固定區不存在、不占位，composer 貼齊最後一則訊息（seam 仍在，那是 footer 的）',
   '切 hideRunChrome → 同樣不 render 內建面板（consumer 自行擺放的逃生口不變）',
 ];
@@ -29,6 +31,7 @@ const EXPECTED = [
 const SCENARIOS = [
   { id: 'docked-run-chrome-demo', label: '一般 run（3 個任務 + 1 個子代理）' },
   { id: 'docked-run-chrome-tall-demo', label: '長清單（超過 50% 上限，固定區內部可捲）' },
+  { id: 'docked-run-chrome-crowded-demo', label: '長清單＋4 個子代理（3 個已完成、1 個執行中）' },
   { id: 'docked-run-chrome-empty-demo', label: '無 run chrome（固定區應完全消失）' },
 ] as const;
 
@@ -69,9 +72,23 @@ export function DockedRunChromeRoute(): ReactNode {
         <Chatbot
           key={`${channelId}-${hideRunChrome}`}
           title="Docked run-chrome"
+          locale="zh-TW"
           config={config}
           customChannelId={channelId}
           hideRunChrome={hideRunChrome}
+        />
+      </div>
+
+      {/* First-party consumers mount the shell full-bleed, so show that size next to the 375px default. */}
+      <div className={styles.chatbotWide}>
+        <Chatbot
+          key={`${channelId}-wide-${hideRunChrome}`}
+          title="Docked run-chrome（滿版）"
+          locale="zh-TW"
+          config={config}
+          customChannelId={`${channelId}-wide`}
+          hideRunChrome={hideRunChrome}
+          theme={{ chatbot: { width: '100%', height: '100%' } }}
         />
       </div>
     </DemoWrapper>

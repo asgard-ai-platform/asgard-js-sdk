@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Subagent, SubagentStatus, SubagentToolCall } from '@asgard-js/core';
 import { Locale, t } from '../../../i18n';
@@ -115,6 +115,17 @@ function currentRunningTool(tools: SubagentToolCall[]): SubagentToolCall | undef
   return tools[tools.length - 1];
 }
 
+// Scrolls the list only — `scrollIntoView` would also move the thread and the host page.
+function scrollRowIntoList(list: HTMLElement, row: Element): void {
+  const listRect = list.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  const above = rowRect.top - listRect.top;
+  const below = rowRect.bottom - listRect.bottom;
+
+  if (above < 0) list.scrollTop += above;
+  else if (below > 0) list.scrollTop += Math.min(above, below); // a row taller than the list → its top
+}
+
 function SubagentItem({ sa, locale }: { sa: Subagent; locale: Locale }): ReactNode {
   const [open, setOpen] = useState(false);
   const running = sa.status === 'running';
@@ -171,11 +182,42 @@ export function SubagentList({ subagents, locale = 'en-US' }: { subagents: Subag
   // `open === null` → auto: expanded while any subagent runs, collapsed once all are terminal. A user
   // click switches to explicit.
   const [open, setOpen] = useState<boolean | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const runningIndex = subagents.map(s => s.status).lastIndexOf('running');
+  const running = subagents[runningIndex];
+  const hasToolLine = !!running?.tools.length;
+  const anyRunning = !!running;
+  const show = open ?? anyRunning;
+
+  // BUG-013 — rows are in first-seen order, so the running subagent usually comes last, below the visible
+  // part of a squeezed list. Bring it into view when it changes, when its tool line appears, and when the
+  // list gets shorter. Not when the list gets taller: that is the user expanding a row, and scrolling then
+  // would take the row away from them.
+  useEffect(() => {
+    const list = listRef.current;
+    const row = list?.children[runningIndex];
+
+    if (!list || !row) return;
+
+    scrollRowIntoList(list, row);
+
+    let height = list.getBoundingClientRect().height;
+    const observer = new ResizeObserver(() => {
+      const next = list.getBoundingClientRect().height;
+
+      if (next < height) scrollRowIntoList(list, row);
+
+      height = next;
+    });
+
+    observer.observe(list);
+
+    return (): void => observer.disconnect();
+  }, [runningIndex, hasToolLine, show]);
 
   if (subagents.length === 0) return null; // never had one → not rendered
 
-  const anyRunning = subagents.some(s => s.status === 'running');
-  const show = open ?? anyRunning;
   const doneCount = subagents.filter(s => s.status !== 'running').length;
 
   return (
@@ -197,7 +239,7 @@ export function SubagentList({ subagents, locale = 'en-US' }: { subagents: Subag
       {show && (
         // `data-scrollable` — this list scrolls itself when the docked strip squeezes the card;
         // ChatbotContainer's wheel/touch handler preventDefaults on anything without the marker.
-        <ul className={styles.list} data-scrollable="true">
+        <ul ref={listRef} className={styles.list} data-scrollable="true">
           {subagents.map(sa => (
             <SubagentItem key={sa.parentToolUseId} sa={sa} locale={locale} />
           ))}
