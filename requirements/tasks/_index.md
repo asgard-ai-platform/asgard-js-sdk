@@ -158,3 +158,5 @@ None — awaiting task selection.
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
 | `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
+| `BUILD-111`  | Share the Docked Strip Between the Two Panels               | S        | done   | [BUILD-111-docked-panels-share-height.md](./BUILD-111-docked-panels-share-height.md)                     |
+| `REVIEW-111` | Review: Share the Docked Strip Between the Two Panels       | —        | done   | [REVIEW-111-docked-panels-share-height.md](./REVIEW-111-docked-panels-share-height.md)                   |
