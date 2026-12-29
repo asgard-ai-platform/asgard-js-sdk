@@ -326,10 +326,10 @@ config: {
 - **avatar**: `string` - URL for the chatbot's avatar image
 - **botTypingPlaceholder**: `string` - **Deprecated (since 0.3.x)**. No longer renders anything and will be removed in a future major. The run-in-progress cue is now a connection-bound running indicator shown automatically at the thread↔input seam — there is no prop to configure it.
 - **locale?**: `Locale` - UI language for built-in synthesized text — tool-call labels (`Read {file}`, `Wrote {file}`, …), the tool-call group summary, expanded Initial/Result titles, and the Task / Subagent panels. One of `'en-US' | 'ja-JP' | 'zh-TW'`; defaults to `'en-US'`. `Locale` and the `t()` helper are exported from `@asgard-js/react`.
-- **channelTitle?**: `string | null` - Seed for the reactive channel-title row rendered at the thread top (F-016). Typically the `title` returned by `client.channelMetadata()`. `null` = unnamed.
-- **renderTitle?**: `(props: ChannelTitleRendererProps) => ReactNode` - Custom renderer for the thread-top channel-title row (F-017). `props` is `{ title: string | null; renderDefault: () => ReactNode }` — return your own node, call `renderDefault()` for the built-in row, or return `null` to hide it. Distinct from `renderHeader` (the bot-name header).
-- **untitledLabel?**: `string` - Placeholder shown in the channel-title row when the title is unnamed (`null`). Defaults to `'新對話'`.
-- **channelTitleHidden?**: `boolean` - Hide the channel-title row entirely (shortcut for `renderTitle` returning `null`).
+- **channelTitle?**: `string | null` - Seed for the reactive channel title in the chat header (F-016). With a bot name it is the line under that name; without one it is the header's main line. Typically the `title` returned by `client.channelMetadata()`. `null` = unnamed.
+- **renderTitle?**: `(props: ChannelTitleRendererProps) => ReactNode` - Custom renderer for the header's title area only; the avatar and the action buttons stay. `props` is `{ botName: string | null; title: string | null; renderDefault: () => ReactNode }`. The title area holds the bot name **and** the channel title, so draw `botName` too, or call `renderDefault()` for the built-in area. Returning `null` empties the title area, bot name included; it does not hide the header — use `renderHeader` for that. See [Custom Header](#custom-header).
+- **untitledLabel?**: `string` - Placeholder shown in place of the channel title when it is unnamed (`null`). Defaults to `'新對話'`.
+- **channelTitleHidden?**: `boolean` - Hide the channel title only. The header, the bot name and the action buttons stay. Has no effect on what a custom `renderTitle` draws.
 - **inputPlaceholder**: `string` - Custom placeholder text for the message input field
 - **defaultLinkTarget?**: `'_blank' | '_self' | '_parent' | '_top'` - Default target for opening URIs when not specified by the API. Defaults to `'_blank'` (opens in new tab).
 - **fileExplorer?**: `'builtin' | 'off'` - Whether the SDK mounts its own File Explorer aside. `'builtin'` (default) shows it and lets an arriving `open-file` / `open-folder` card drive it; `'off'` opts out so the consumer can place the exported panel itself, in which case the two `onSandboxOpen*` callbacks below are the only way those cards reach anything. See [Sandbox handoff cards](#sandbox-handoff-cards).
@@ -366,7 +366,7 @@ config: {
 - **onTemplateBtnClick?**: `(payload: Record<string, unknown>, eventName: string, raw: string) => void` - Callback for EMIT button actions. See [EMIT Action](#emit-action) section for details.
 - **messageActions?**: `(message: ConversationBotMessage) => MessageActionConfig[]` - Function to define which action buttons to display for each bot message. Returns an array of `{ id: string, label: string }` objects. See [Message Actions](#message-actions) section for details.
 - **onMessageAction?**: `(actionId: string, message: ConversationBotMessage) => void` - Callback when a message action button is clicked. Receives the action ID and the associated bot message.
-- **renderHeader?**: `() => ReactNode` - Custom header renderer. When provided, completely replaces the default header. Use `useAsgardContext()` inside the render function to access `resetChannel`, `isResetting`, and other internal state.
+- **renderHeader?**: `(args: ChatHeaderRendererArgs) => ReactNode` - Custom header renderer. When provided, completely replaces the default header. `args` is `{ botName, title, actions, renderDefault }`: `actions` are the buttons the default header would show, and `renderDefault()` draws the default header. Return `null` to hide the header. A renderer that takes no arguments still works. Use `useAsgardContext()` inside the render function to access `resetChannel`, `isResetting`, and other internal state. See [Custom Header](#custom-header).
 - **renderMenu?**: `() => ReactNode` - Custom menu renderer. When provided, renders content between the chat body and footer. Useful for quick menus, suggested questions, or navigation panels. See [Custom Menu](#custom-menu) section for details.
 - **footerEndActions?**: `ReactNode[]` - Extra action nodes rendered at the end of the footer input row, after the send/mic button. Pure additive slot — built-in textarea / attachment buttons / send / mic remain unchanged. See [Footer End Actions](#footer-end-actions) section for details.
 - **renderComposerAbove?**: `() => ReactNode` - Slot rendered in the footer between the run indicator and the composer pill — **above** the input box, outside its border. Intended for per-message control rows (model pickers, mention chips, mode switches) that belong with the input but should not sit inside it. Purely additive; the built-in composer keeps working unchanged.
@@ -394,7 +394,7 @@ The priority of themes is as follows (high to low):
 
 #### Theme colors propagate to design tokens (since 0.3.x)
 
-A few `chatbot`-level colors are wired to the SDK's `--asg-color-*` design tokens, so setting them recolors the **whole** chat surface — not just the message bubbles and buttons. This is what makes the newer surfaces (the connection-bound running indicator, the composer input, the channel-title bar, tool-call groups, the thinking block, and the Task / Subagent panels) follow your theme:
+A few `chatbot`-level colors are wired to the SDK's `--asg-color-*` design tokens, so setting them recolors the **whole** chat surface — not just the message bubbles and buttons. This is what makes the newer surfaces (the connection-bound running indicator, the composer input, the chat header, tool-call groups, the thinking block, and the Task / Subagent panels) follow your theme:
 
 | Theme setting                        | Design tokens it drives                                                                                           |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
@@ -1671,6 +1671,27 @@ const App = () => {
     />
   );
 };
+```
+
+#### Upgrading a custom `renderTitle` from before 0.3.18
+
+Up to 0.3.17 the bot name and the channel title were two separate rows, and `renderTitle` drew only the channel-title row. Since 0.3.18 they share one header, and `renderTitle` draws both. A renderer written for the old row still compiles, but **the bot name disappears**. Draw it yourself:
+
+```tsx
+// Before: the bot name disappears after the upgrade
+renderTitle={({ title }) => <MyTitle text={title} />}
+
+// After: draw the bot name as well
+renderTitle={({ botName, title }) => <MyTitle name={botName} text={title} />}
+```
+
+Two more differences from the old row:
+
+- Give the root element of your title `flex: 1` and `min-width: 0`. It is what keeps the action buttons at the right edge; without it they move next to the avatar. Returning `null` has the same effect.
+- `renderTitle={() => null}` and `channelTitleHidden` used to hide the whole channel-title row. They no longer hide a row: the first empties the title area, the second hides the channel title only. To hide the whole header, use:
+
+```tsx
+renderHeader={() => null}
 ```
 
 <a id="footer-end-actions"></a>

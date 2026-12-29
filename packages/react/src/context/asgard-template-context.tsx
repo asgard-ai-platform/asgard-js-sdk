@@ -91,11 +91,11 @@ export interface AsgardTemplateContextValue {
   renderMessageContent?: (props: MessageContentRendererProps) => ReactNode;
   /** Custom renderer for tool call group. Return null to hide, or return custom JSX. */
   renderToolCallGroup?: (props: ToolCallGroupRendererProps) => ReactNode;
-  /** Custom renderer for the thread-top channel-title row (F-017). Return null to hide, or custom JSX. */
+  /** Custom renderer for the header's title area: bot name and channel title. Return null to empty it. */
   renderTitle?: (props: ChannelTitleRendererProps) => ReactNode;
   /** Placeholder shown when the channel title is unnamed (F-017). Defaults to `新對話`. */
   untitledLabel?: string;
-  /** Hide the channel-title row entirely (F-017) — a shortcut for `renderTitle` returning null. */
+  /** Hide the channel title only; the header, the bot name and the action buttons stay. */
   channelTitleHidden?: boolean;
   /** Host override for a `sandbox://<name>/open-browser` card (F-020); if set the SDK defers to it. */
   onSandboxOpenBrowser?: (sandboxName: string) => void;
