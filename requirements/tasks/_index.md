@@ -158,3 +158,5 @@ None — awaiting task selection.
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
 | `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
+| `BUILD-108`  | Ask Before an Open Edit Overwrites an Agent Write           | M        | done   | [BUILD-108-agent-write-conflict.md](./BUILD-108-agent-write-conflict.md)                                 |
+| `REVIEW-108` | Review: Ask Before an Open Edit Overwrites an Agent Write   | —        | done   | [REVIEW-108-agent-write-conflict.md](./REVIEW-108-agent-write-conflict.md)                               |
