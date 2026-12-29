@@ -27,11 +27,24 @@
 }
 
 .chatbot_body {
+  // The floor below is positioned in this box's scroll coordinates.
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: scroll;
   overscroll-behavior-y: contain;
+  outline: none;
+
+  .chatbot_body__floor {
+    display: none;
+    position: absolute;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    visibility: hidden;
+    pointer-events: none;
+  }
 
   .chatbot_body__content {
     margin: 0 auto;

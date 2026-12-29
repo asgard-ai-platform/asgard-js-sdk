@@ -138,14 +138,19 @@ export interface AsgardServiceContextValue {
   enableDocumentUpload?: boolean;
   allowedImageMimeTypes?: string[];
   allowedDocumentMimeTypes?: string[];
-  /** 用戶是否正在跟隨最新內容（用於自動滾動判斷） */
+  /** 對話是否正在跟隨最新內容。進入對話時為 true；送出後，或使用者往上看之後為 false（F-042） */
   isFollowingLatest: boolean;
   /** 設定跟隨狀態 */
   setFollowingLatest: (value: boolean) => void;
-  /** 滾動到底部（由用戶觸發，會恢復跟隨狀態） */
+  /** 捲到最新內容的結尾並開始跟隨，等同按「回到最新」 */
   scrollToBottom: (behavior?: ScrollBehavior) => void;
-  /** 程式滾動到底部（不會改變跟隨狀態） */
+  /** 捲到最新內容的結尾，不改變跟隨狀態 */
   programmaticScrollToBottom: (behavior?: ScrollBehavior) => void;
+  /**
+   * @internal Set while a message that the user just sent has not reached the thread yet (F-042). The thread reads it
+   * to tell a send from a user message that a replay brings in.
+   */
+  userSendRef: RefObject<boolean>;
   /** 滾動容器的 ref */
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   /**
@@ -195,6 +200,7 @@ export const AsgardServiceContext = createContext<AsgardServiceContextValue>({
   scrollToBottom: noop,
   programmaticScrollToBottom: noop,
   scrollContainerRef: { current: null },
+  userSendRef: { current: false },
   pendingInputValue: null,
   setPendingInputValue: noop,
   pendingConsent: null,
@@ -309,6 +315,7 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
 
   const messageBoxBottomRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const userSendRef = useRef(false);
 
   // 外部設定 textarea 文字（字串取代 / 函式依當前草稿更新）
   const [pendingInputValue, setPendingInputValue] = useState<string | ((current: string) => string) | null>(null);
@@ -327,7 +334,13 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    container.scrollTo({ top: container.scrollHeight, behavior });
+    // The end of the content, not `scrollHeight`: a pinned message can have empty scroll range below the reply (F-042).
+    const content = container.firstElementChild;
+    const contentEnd = content
+      ? content.getBoundingClientRect().bottom - container.getBoundingClientRect().top + container.scrollTop
+      : container.scrollHeight;
+
+    container.scrollTo({ top: contentEnd - container.clientHeight, behavior });
   }, []);
 
   // 用戶觸發的滾動 - 會恢復跟隨狀態
@@ -392,6 +405,8 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
     return async params => {
       const resolvedParams = onBeforeSendMessage ? onBeforeSendMessage(params) : params;
 
+      userSendRef.current = true;
+
       try {
         const result = await sendMessage(resolvedParams);
 
@@ -410,6 +425,9 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
         // so fire-and-forget callers (e.g. `ref.serviceContext.sendMessage(...)`) do not trigger
         // unhandled promise rejections.
         return undefined;
+      } finally {
+        // The thread clears this when it shows the message; a refused send never gets there.
+        userSendRef.current = false;
       }
     };
   }, [sendMessage, onBeforeSendMessage, onMessageSent, onSseError]);
@@ -514,6 +532,7 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
       allowedDocumentMimeTypes,
       messageBoxBottomRef,
       scrollContainerRef,
+      userSendRef,
       isFollowingLatest,
       setFollowingLatest,
       scrollToBottom,
