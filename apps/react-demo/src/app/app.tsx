@@ -66,6 +66,7 @@ import { ChannelTitleUiRoute } from './routes/channel-title-ui';
 import { ChatHeaderRoute } from './routes/chat-header';
 import { ComposerRoute } from './routes/composer';
 import { PromptSuggestionRoute } from './routes/prompt-suggestion';
+import { SlowJoinRoute } from './routes/slow-join';
 import { NeedsInputRoute } from './routes/needs-input';
 import { LongMessageRoute } from './routes/long-message';
 import { DeleteChannelRoute } from './routes/delete-channel';
@@ -153,6 +154,7 @@ export function App(): React.ReactElement {
         <Route path="/chat-header" element={<ChatHeaderRoute />} />
         <Route path="/composer" element={<ComposerRoute />} />
         <Route path="/prompt-suggestion" element={<PromptSuggestionRoute />} />
+        <Route path="/slow-join" element={<SlowJoinRoute />} />
         <Route path="/needs-input" element={<NeedsInputRoute />} />
         <Route path="/long-message" element={<LongMessageRoute />} />
         <Route path="/delete-channel" element={<DeleteChannelRoute />} />

@@ -2443,8 +2443,11 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
   const url = new URL(req.url ?? '', 'http://localhost');
   const customChannelId = url.searchParams.get('custom_channel_id') ?? '';
 
+  // js-sdk#535 — a slow backend: the channel does not exist in the SDK until this answers.
+  if (customChannelId.startsWith('slow-join-')) await sleep(10_000);
+
   // Non-404 error → the SDK must fall back safely (no wipe, no hang), never treat it as "not exists".
-  if (customChannelId === 'join-error-demo') {
+  if (customChannelId === 'join-error-demo' || customChannelId.startsWith('slow-join-error')) {
     res.writeHead(500, { 'Content-Type': 'text/plain' });
     res.end('simulated metadata failure (F-015 R6): indeterminate, must not reset');
 
@@ -2531,7 +2534,7 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
   }
 
   // Exists → restore. The title seeds the channel-title bar (F-016); GET /message/sse replays history.
-  if (customChannelId.startsWith('join-existing')) {
+  if (customChannelId.startsWith('join-existing') || customChannelId.startsWith('slow-join-existing')) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
