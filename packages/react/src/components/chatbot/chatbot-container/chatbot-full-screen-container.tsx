@@ -1,9 +1,10 @@
-import { DragEventHandler, PropsWithChildren, ReactNode, useEffect, useMemo, useRef } from 'react';
+import { DragEventHandler, PropsWithChildren, ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import classes from './chatbot-container.module.scss';
 import { useAsgardThemeContext } from '../../../context/asgard-theme-context';
 import { useVisualViewport } from '../../../hooks';
 
 interface ChatbotFullScreenContainerProps extends PropsWithChildren {
+  shellRef?: (element: HTMLDivElement | null) => void;
   onDragEnter?: DragEventHandler<HTMLDivElement>;
   onDragOver?: DragEventHandler<HTMLDivElement>;
   onDragLeave?: DragEventHandler<HTMLDivElement>;
@@ -11,10 +12,17 @@ interface ChatbotFullScreenContainerProps extends PropsWithChildren {
 }
 
 export function ChatbotFullScreenContainer(props: ChatbotFullScreenContainerProps): ReactNode {
-  const { children, onDragEnter, onDragOver, onDragLeave, onDrop } = props;
+  const { shellRef, children, onDragEnter, onDragOver, onDragLeave, onDrop } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chatbotContainerRef = useRef<HTMLDivElement>(null);
+  const setChatbotContainer = useCallback(
+    (element: HTMLDivElement | null): void => {
+      chatbotContainerRef.current = element;
+      shellRef?.(element);
+    },
+    [shellRef],
+  );
   const theme = useAsgardThemeContext();
 
   // Handle iOS virtual keyboard by tracking visualViewport changes
@@ -85,7 +93,7 @@ export function ChatbotFullScreenContainer(props: ChatbotFullScreenContainerProp
   return (
     <div ref={containerRef} className={classes.full_screen}>
       <div
-        ref={chatbotContainerRef}
+        ref={setChatbotContainer}
         className={classes.chatbot_container}
         style={styles}
         onDragEnter={onDragEnter}

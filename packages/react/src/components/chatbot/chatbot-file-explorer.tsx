@@ -51,6 +51,15 @@ function collectUris(message: ConversationMessage): string[] {
   return uris;
 }
 
+/** The files that a message's `open-file` cards point at, each one once (TASK-009). */
+export function openFileTargets(message: ConversationMessage): { sandboxName: string; absolutePath: string }[] {
+  return [...new Set(collectUris(message))].flatMap(uri => {
+    const intent = resolveSandboxUri(uri);
+
+    return intent?.kind === 'open-file' ? [{ sandboxName: intent.sandboxName, absolutePath: intent.absolutePath }] : [];
+  });
+}
+
 /**
  * Arrival-side of the reveal intents (F-021 AC9 notify-not-force, F-034 AC8): scan the conversation for
  * `open-file` and `open-folder` `sandbox://` cards and fire the matching handler once per (message, uri) —

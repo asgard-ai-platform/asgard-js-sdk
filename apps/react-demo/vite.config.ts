@@ -103,6 +103,22 @@ function asgardSseMockPlugin(): Plugin {
           next(err as Error);
         }
       });
+      // TASK-008 — sandbox browser session for the /narrow-panels demo, backed by a local neko container.
+      server.middlewares.use('/mock-asgard/sandbox', async (req, res, next) => {
+        if (!/\/browser\/session/.test(req.url ?? '')) {
+          next();
+
+          return;
+        }
+        try {
+          const { handleMockBrowserSession } = await import('./src/mock-server/sse-mock');
+
+          await handleMockBrowserSession(res);
+        } catch (err) {
+          next(err as Error);
+        }
+      });
+
       // F-021 — sandbox fs mock for the /file-explorer demo: list/file/stat + mutations
       // (mkdir/item/all/copy/move) + the `watch` SSE that drives the FileView's watch-and-reload.
       server.middlewares.use('/mock-asgard/sandbox', async (req, res, next) => {

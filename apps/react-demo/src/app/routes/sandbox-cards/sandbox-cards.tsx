@@ -79,9 +79,8 @@ export function SandboxCards(): ReactNode {
             customChannelId="sandbox-cards-demo"
             initMessages={initMessages}
             // The intents still fire on arrival (that is what fills the log); they just do not pull the
-            // built-in aside open. Left on, an arriving card opened an aside that takes `max-width: 60%` of
-            // the shell — 225px of the default theme's 375px — leaving the thread 150px and every chip title
-            // truncated to「開啟…」. This route is about the cards, and the aside has no sandbox to show here.
+            // built-in aside open, whatever the shell's width. A click on a file or folder card does open it,
+            // over the thread at this width (TASK-008) — empty, because this channel has no sandbox.
             autoRevealOnOpenFileCard={false}
             onSandboxOpenBrowser={sandboxName => append(`open-browser → sandboxName="${sandboxName}"`)}
             onSandboxOpenFile={(sandboxName, absolutePath) =>

@@ -4,10 +4,12 @@ import {
   ChannelConfig,
   ChannelRunState,
   ChannelStates,
+  ConversationBotMessage,
   FetchSseOptions,
   FetchSsePayload,
   IAsgardServiceClient,
   LaunchedSandbox,
+  Message,
   MessageFeedbackReply,
   MessageFeedbackState,
   ObserverOrNext,
@@ -35,6 +37,24 @@ const IDLE_RUN_STATUS: RunStatus = { kind: null, stopPhase: 'idle' };
 
 /** How long an accepted stop waits for the terminal event before offering force-stop (F-023 AC7). */
 export const FORCE_STOP_TIMEOUT_MS = 10_000;
+
+/**
+ * Events the backend sends only while they happen and never stores (TASK-009). A rejoin sends the history first,
+ * so the first of these means the history is over. This lists the live-only events rather than the stored ones,
+ * so that an event type added later is taken for history: a missed arrival, not a false one. `run.init` is left
+ * out on purpose — the backend adds it after the history even when nothing is running.
+ */
+const LIVE_ONLY_EVENTS: ReadonlySet<EventType> = new Set([
+  EventType.MESSAGE_START,
+  EventType.MESSAGE_DELTA,
+  EventType.MESSAGE_THINKING_START,
+  EventType.MESSAGE_THINKING_DELTA,
+  EventType.MESSAGE_CANVAS_START,
+  EventType.MESSAGE_CANVAS_DELTA,
+  EventType.TOOL_CALL_START,
+  EventType.SANDBOX_LAUNCH,
+  EventType.SANDBOX_READY,
+]);
 
 function runStatusEqual(a: RunStatus, b: RunStatus): boolean {
   return a.kind === b.kind && a.stopPhase === b.stopPhase && a.requestId === b.requestId;
@@ -67,6 +87,9 @@ export default class Channel {
   private derivedStores: DerivedStores;
   private statesObserver?: ObserverOrNext<ChannelStates>;
   private statesSubscription?: Subscription;
+  private onMessageArrival?: (message: ConversationBotMessage) => void;
+  // Every complete reply this channel has received, history included, so one sent again is not an arrival.
+  private receivedReplyIds = new Set<string>();
 
   /** Reactive Task Check List store (F-013): emits only when the list changes; replays the snapshot. */
   public readonly tasks$: Observable<Task[]>;
@@ -152,6 +175,7 @@ export default class Channel {
     this.runStatus$ = this.runStatusSubject.pipe(distinctUntilChanged(runStatusEqual));
     this.sandboxWake$ = this.sandboxWakeSubject.pipe(distinctUntilChanged((a, b) => a.phase === b.phase));
     this.statesObserver = config.statesObserver;
+    this.onMessageArrival = config.onMessageArrival;
   }
 
   /** Current Task Check List snapshot (F-013) — for framework-agnostic `getSnapshot()` bridging. */
@@ -477,12 +501,16 @@ export default class Channel {
    * The SSE run handlers shared by every run kind (POST send/reset and GET rejoin): fold each frame
    * through the conversation reducer, keep the title store in sync, attach the traceId to the pending
    * user bubble, and settle the run promise (releasing `isConnecting`) on completion / error.
+   * `live` is false for a rejoin, which starts with the history — see {@link LIVE_ONLY_EVENTS}.
    */
   private buildRunHandlers(
     options: FetchSseOptions | undefined,
     resolve: () => void,
     reject: (err: unknown) => void,
+    live = true,
   ): FetchSseOptions {
+    let isLive = live;
+
     return {
       onSseStart: options?.onSseStart,
       onSseMessage: (response: SseResponse<EventType>): void => {
@@ -555,6 +583,12 @@ export default class Channel {
         }
 
         this.conversation$.next(this.conversation$.value.onMessage(response));
+
+        if (LIVE_ONLY_EVENTS.has(response.eventType)) {
+          isLive = true;
+        } else if (response.eventType === EventType.MESSAGE_COMPLETE) {
+          this.noteReply((response as SseResponse<EventType.MESSAGE_COMPLETE>).fact.messageComplete.message, isLive);
+        }
       },
       onSseError: (err: unknown): void => {
         options?.onSseError?.(err);
@@ -567,6 +601,17 @@ export default class Channel {
         resolve();
       },
     };
+  }
+
+  /** Report a complete reply through `onMessageArrival` the first time it is received, if it is live (TASK-009). */
+  private noteReply({ messageId }: Message, isLive: boolean): void {
+    if (this.receivedReplyIds.has(messageId)) return;
+
+    this.receivedReplyIds.add(messageId);
+
+    const message = this.conversation$.value.messages?.get(messageId);
+
+    if (isLive && message?.type === 'bot') this.onMessageArrival?.(message);
   }
 
   /**
@@ -638,7 +683,10 @@ export default class Channel {
         kind: this.joinRunState === 'RUNNING' ? 'restore' : 'replay',
         stopPhase: 'idle',
       });
-      this.currentRun = this.client.rejoinSse(this.customChannelId, this.buildRunHandlers(options, resolve, reject));
+      this.currentRun = this.client.rejoinSse(
+        this.customChannelId,
+        this.buildRunHandlers(options, resolve, reject, false),
+      );
     });
   }
 

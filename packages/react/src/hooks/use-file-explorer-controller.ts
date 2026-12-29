@@ -83,6 +83,12 @@ export interface FileExplorerController {
   /** Whether a file is currently being edited with unsaved changes (F-021 AC10 — mid-edit guard). */
   isEditingDirty: boolean;
   /**
+   * Whether the open file is in edit mode (TASK-009), whether or not it has unsaved changes. True as soon as the
+   * user switches to edit, and still true after an autosave — which is when `isEditingDirty` goes back to false.
+   * False in preview, for a file that cannot be edited, and when no file is open or the panel is unmounted.
+   */
+  isEditing: boolean;
+  /**
    * Per-source browsing state, keyed by source id — see {@link SourceViewState}. A source that has
    * never been visited is simply absent; read through {@link FileExplorerController.sourceView}.
    */
@@ -110,6 +116,8 @@ export interface FileExplorerController {
   requestFolder: (sourceId: string, absolutePath: string, options?: RequestFileOptions) => void;
   /** FileView reports its dirty state here so the arrival wiring can decline to yank mid-edit (AC10). */
   setEditingDirty: (dirty: boolean) => void;
+  /** FileView reports its mode here; see {@link FileExplorerController.isEditing}. */
+  setEditing: (editing: boolean) => void;
   /** Read one source's view, falling back to {@link EMPTY_SOURCE_VIEW} for a source never visited. */
   sourceView: (sourceId: string | null) => SourceViewState;
   /**
@@ -138,6 +146,7 @@ export function useFileExplorerController({
   const [activeSourceId, setActiveSandboxName] = useState<string | null>(initialActiveSource ?? initialActive);
   const [requestedFile, setRequestedFile] = useState<RequestedFile | null>(null);
   const [isEditingDirty, setIsEditingDirty] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [sourceViews, setSourceViews] = useState<Record<string, SourceViewState>>({});
   const nonce = useRef(0);
 
@@ -176,6 +185,7 @@ export function useFileExplorerController({
   );
 
   const setEditingDirty = useCallback((dirty: boolean): void => setIsEditingDirty(dirty), []);
+  const setEditing = useCallback((editing: boolean): void => setIsEditing(editing), []);
 
   const sourceView = useCallback(
     (sourceId: string | null): SourceViewState =>
@@ -198,6 +208,7 @@ export function useFileExplorerController({
       activeSandboxName: activeSourceId,
       requestedFile,
       isEditingDirty,
+      isEditing,
       sourceViews,
       openExplorer,
       closeExplorer,
@@ -207,6 +218,7 @@ export function useFileExplorerController({
       requestFile,
       requestFolder,
       setEditingDirty,
+      setEditing,
       sourceView,
       updateSourceView,
     }),
@@ -215,6 +227,7 @@ export function useFileExplorerController({
       activeSourceId,
       requestedFile,
       isEditingDirty,
+      isEditing,
       sourceViews,
       openExplorer,
       closeExplorer,
@@ -223,6 +236,7 @@ export function useFileExplorerController({
       requestFile,
       requestFolder,
       setEditingDirty,
+      setEditing,
       sourceView,
       updateSourceView,
     ],

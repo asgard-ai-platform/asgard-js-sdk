@@ -239,6 +239,8 @@ export interface AsgardServiceContextProviderProps {
   onAuthError?: (error: { isAuthError: boolean; isBotProviderError: boolean; errorDetail?: unknown }) => void;
   /** Callback fired when SSE connection encounters an error */
   onSseError?: (error: unknown) => void;
+  /** Called for each bot reply produced while the conversation is open — see `UseChannelProps.onMessageArrival`. */
+  onMessageArrival?: UseChannelProps['onMessageArrival'];
   /** Fired once per consent reply the backend has accepted — see `UseChannelProps.onToolCallConsentReply`. */
   onToolCallConsentReply?: UseChannelProps['onToolCallConsentReply'];
   /**
@@ -298,6 +300,7 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
     onSseMessage,
     onAuthError,
     onSseError,
+    onMessageArrival,
     onToolCallConsentReply,
     onBeforeSendMessage,
     onMessageSent,
@@ -381,6 +384,7 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
     onSseMessage,
     onAuthError,
     onSseError,
+    onMessageArrival,
     onToolCallConsentReply,
     onBeforeSendMessage,
     onChannelReady,

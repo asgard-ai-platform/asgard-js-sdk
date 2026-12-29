@@ -137,6 +137,16 @@ export interface ChannelConfig {
    */
   runState?: ChannelRunState;
   statesObserver?: ObserverOrNext<ChannelStates>;
+  /**
+   * Called once for each complete bot reply that is produced while this channel is connected (TASK-009), after
+   * it is in the conversation. Not called for a reply that a rejoin replays from the history, nor for a
+   * subagent's reply. A reply is identified by its `messageId`: one that is sent again does not count again.
+   *
+   * The backend does not mark where the history ends, so on a rejoin the channel waits for the first event that
+   * is never stored (such as `message.delta` or `tool_call.start`). A reply between the history and that first
+   * event is treated as history.
+   */
+  onMessageArrival?: (message: ConversationBotMessage) => void;
 }
 
 /** A channel's run state from `GET /channel/metadata` (F-015): `RUNNING` = a run is in flight. */
