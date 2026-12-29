@@ -2,6 +2,7 @@ import {
   AsgardServiceClient,
   Channel,
   ChannelBusyError,
+  ChannelNotReadyError,
   ChannelMetadata,
   ChannelStates,
   Conversation,
@@ -651,9 +652,12 @@ export function useChannel(props: UseChannelProps): UseChannelReturn {
           documentNames?: string[];
         },
     ): Promise<void> => {
+      // #535 — a silent no-op here would resolve, and the caller would take the message for sent.
+      if (!channel) throw new ChannelNotReadyError();
+
       refuseWhileResetting();
 
-      await channel?.sendMessage(
+      await channel.sendMessage(
         { ...payload, customMessageId },
         {
           delayTime,

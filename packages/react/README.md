@@ -358,7 +358,7 @@ config: {
 - **authState?**: `AuthState` - Authentication state for dynamic API key management. Available states: `'loading'`, `'needApiKey'`, `'authenticated'`, `'error'`, `'invalidApiKey'`, `'subscriptionExpired'`, `'botNotFound'`
 - **onApiKeySubmit?**: `(apiKey: string) => Promise<void>` - Callback function when user submits API key for authentication
 - **onAuthError?**: `(error: { isAuthError: boolean; isBotProviderError: boolean; errorDetail?: unknown }) => void` - **Deprecated — use `onSseError`.** This never fires for the first-party `AsgardServiceClient`: core has never constructed that error shape, so a real 401 / 403 arrives as a plain `HTTP 403: Forbidden` and reaches `onSseError` only. It still fires for a custom `IAsgardServiceClient` that throws the shape itself, which is why it is kept rather than removed; scheduled for removal in the next major.
-- **onSseError?**: `(error: unknown) => void` - Callback fired when the SSE connection encounters an error.
+- **onSseError?**: `(error: unknown) => void` - Callback fired when the SSE connection encounters an error. Also receives a `sendMessage` that the SDK refused without sending it: `ChannelBusyError`, `ChannelAwaitingConsentError` or `ChannelNotReadyError` from `@asgard-js/core`.
 - **toolCallConsent?**: `'builtin' | 'off'` - Whether the SDK mounts its own tool-call consent modal. `'builtin'` (default) mounts it; `'off'` mounts nothing so the consumer can render its own consent UI from `useToolCallConsentQueue()`. See [Tool Call Consent → Building your own consent UI](#tool-call-consent).
 - **onToolCallConsentReply?**: `(answers: ToolCallConsentAnswer[]) => void` - Fired once per tool-call consent reply the backend has accepted, with the answers that were sent. See [Tool Call Consent → Observing the answers](#tool-call-consent).
 - **onErrorClick?**: `(message: ConversationErrorMessage) => void` - Callback fired when the user clicks on an error message bubble. Useful for retry or diagnostic flows.
@@ -800,7 +800,7 @@ The `onChannelReady` callback fires once the chat channel is fully initialized a
 
 #### Why not call `sendMessage` from a `useEffect`?
 
-Channel initialization happens asynchronously after mount. The `serviceContext.sendMessage` exposed via `ref` becomes a function before the underlying channel is actually ready, so calling it too early results in a silent no-op. `onChannelReady` solves this by guaranteeing the callback fires only after the channel can receive messages.
+Channel initialization happens asynchronously after mount. The `serviceContext.sendMessage` exposed via `ref` becomes a function before the underlying channel is actually ready, so calling it too early sends nothing: the SDK reports a `ChannelNotReadyError` to `onSseError` and does not call `onMessageSent`. The built-in composer keeps the draft and enables the send button once the channel can take it. `onChannelReady` solves this by guaranteeing the callback fires only after the channel can receive messages.
 
 #### Behavior
 

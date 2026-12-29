@@ -114,13 +114,16 @@ export function ChatComposer({
   // A blob belongs to the channel that was live when it was uploaded, so a pending attachment cannot
   // survive that channel being replaced — a reset deletes the channel and every blob on it, and sending
   // the id afterwards resolves to nothing without an error. Keyed on the channel instance rather than on
-  // "a reset happened", so every replacement path is covered.
+  // "a reset happened", so every replacement path is covered. The first channel replaces nothing (#535).
   const attachedChannelRef = useRef(channel);
   useEffect(() => {
-    if (attachedChannelRef.current === channel) return;
+    const previous = attachedChannelRef.current;
+
+    if (previous === channel) return;
 
     attachedChannelRef.current = channel;
-    clear();
+
+    if (previous) clear();
   }, [channel, clear]);
 
   const hasContent = value.trim().length > 0 || hasAttachment;
@@ -132,7 +135,16 @@ export function ChatComposer({
   // F-023 AC5 — `isStopping` also closes the send gate: the old run is suspended but not finished, and
   // starting a second one would leave two runs on the channel. The draft is untouched, so the user's
   // text survives the wait (UC-045).
-  const canSend = !isPreviewMode && !isConnecting && !isStopping && !isUploading && !isAwaitingConsent && hasContent;
+  // #535 — `isConnecting` is still false while the SDK waits for the channel metadata, so the missing channel
+  // has to close the gate itself.
+  const canSend =
+    !isPreviewMode &&
+    channel !== null &&
+    !isConnecting &&
+    !isStopping &&
+    !isUploading &&
+    !isAwaitingConsent &&
+    hasContent;
 
   // F-028 — the suggestion only takes the stage on an empty, usable textarea: it must never paint over
   // what the user has already written, and offering a Tab shortcut into a disabled field would be a
@@ -192,7 +204,7 @@ export function ChatComposer({
   const onSubmit = useCallback((): void => {
     // `isAwaitingConsent` guards the Enter key too — the disabled textarea covers the pointer path, but
     // a submit racing the arrival of the prompt must not clear the draft below on a send core refuses.
-    if (isComposing || isConnecting || isStopping || isAwaitingConsent) return;
+    if (!channel || isComposing || isConnecting || isStopping || isAwaitingConsent) return;
 
     const text = value.trim();
 
@@ -209,6 +221,7 @@ export function ChatComposer({
     clear();
     resetTextareaHeight();
   }, [
+    channel,
     isComposing,
     isConnecting,
     isStopping,

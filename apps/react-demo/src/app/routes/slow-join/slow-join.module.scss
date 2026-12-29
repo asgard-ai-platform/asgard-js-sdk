@@ -1,0 +1,45 @@
+// DemoWrapper's content area is a ROW flex, so the route needs one column child.
+.stack {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.shells {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.log {
+  width: 100%;
+  height: 56px;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.shell__frame {
+  width: 100%;
+  height: 560px;
+}
+
+// Sits on the dark shell, where the page's own text color cannot be read.
+.state {
+  color: #b0b0b0;
+}
