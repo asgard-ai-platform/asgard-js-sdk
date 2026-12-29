@@ -2423,8 +2423,34 @@ function fileTypeOf(mime: string): MockMessageBlob['fileType'] {
   return 'BINARY';
 }
 
+/**
+ * sdk-pm#164 — refusals for the /upload-error route, chosen by the channel id the upload carries. The seat
+ * body is the shape the real gate returned on dev (2026-09-14).
+ */
+const BLOB_REFUSALS: Record<string, { status: number; body: string }> = {
+  'upload-error-4024': {
+    status: 403,
+    body: JSON.stringify({ reason_code: 4024, message: 'You have not been assigned a seat', success: false }),
+  },
+  'upload-error-1001': {
+    status: 403,
+    body: JSON.stringify({ reason_code: 1001, message: 'Permission denied', success: false }),
+  },
+  'upload-error-500': { status: 500, body: 'Internal Server Error' },
+};
+
 export async function handleMockBlobUpload(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = await rawBody(req);
+  const channelId = /name="customChannelId"\r\n\r\n([^\r\n]*)/.exec(body.toString('latin1'))?.[1] ?? '';
+  const refusal = BLOB_REFUSALS[channelId];
+
+  if (refusal) {
+    res.writeHead(refusal.status, { 'Content-Type': 'application/json' });
+    res.end(refusal.body);
+
+    return;
+  }
+
   const { fileName, mime, size } = describeUploadedFile(body);
   const blob: MockMessageBlob & { channelId: string } = {
     channelId: 'mock-channel',

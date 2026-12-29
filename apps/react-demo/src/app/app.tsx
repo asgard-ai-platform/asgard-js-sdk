@@ -34,6 +34,7 @@ import { TextNewlines } from './routes/text-newlines';
 import { HistoryScrollBug } from './routes/history-scroll-bug';
 import { ChannelHomeDownload } from './routes/channel-home-download';
 import { UploadMimeConstraint } from './routes/upload-mime-constraint';
+import { UploadErrorRoute } from './routes/upload-error';
 import { StreamRobustness } from './routes/stream-robustness';
 import { StreamResume } from './routes/stream-resume';
 import { TranscriptReplay } from './routes/transcript-replay';
@@ -121,6 +122,7 @@ export function App(): React.ReactElement {
         <Route path="/history-scroll-bug" element={<HistoryScrollBug />} />
         <Route path="/channel-home-download" element={<ChannelHomeDownload />} />
         <Route path="/upload-mime-constraint" element={<UploadMimeConstraint />} />
+        <Route path="/upload-error" element={<UploadErrorRoute />} />
         <Route path="/stream-robustness" element={<StreamRobustness />} />
         <Route path="/stream-resume" element={<StreamResume />} />
         <Route path="/transcript-replay" element={<TranscriptReplay />} />

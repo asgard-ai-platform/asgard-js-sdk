@@ -39,6 +39,7 @@ const navItems = [
   { to: '/user-identity-hint', label: 'User Identity Hint' },
   { to: '/on-channel-ready', label: 'On Channel Ready' },
   { to: '/upload-mime-constraint', label: 'Upload MIME Constraint' },
+  { to: '/upload-error', label: 'Upload Error (TASK-006)' },
   { to: '/stream-robustness', label: 'Stream Robustness (F-011)' },
   { to: '/stream-resume', label: 'Stream Resume (F-002)' },
   { to: '/transcript-replay', label: 'Transcript Replay (F-014)' },

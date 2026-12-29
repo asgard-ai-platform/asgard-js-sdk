@@ -538,6 +538,8 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
   /**
    * 上傳檔案到 Blob API
    * 根據 API 文件：/ns/{namespace}/bot-provider/{bot_provider_name}/blob
+   *
+   * A non-2xx response rejects with {@link HttpError}; its `body` is the raw response text.
    */
   async uploadFile(file: File, customChannelId: string): Promise<BlobUploadResponse> {
     const blobEndpoint = this.deriveBlobEndpoint();
@@ -565,7 +567,7 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
       });
 
       if (!response.ok) {
-        throw new Error(`Upload failed: ${response.status} ${response.statusText}`);
+        throw new HttpError(response.status, response.statusText, await response.text().catch(() => undefined));
       }
 
       const result = await response.json();

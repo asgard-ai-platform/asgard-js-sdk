@@ -130,6 +130,8 @@ export interface UseAttachmentUploadOptions {
   customChannelId?: string;
   /** Surface validation / cap messages. Defaults to `alert` (the pre-BUILD-028 behavior). */
   onError?: (message: string) => void;
+  /** Receives whatever a failed upload rejected with, once per file (sdk-pm#164). */
+  onUploadError?: (error: unknown) => void;
 }
 
 export interface UseAttachmentUploadResult {
@@ -169,6 +171,7 @@ export function useAttachmentUpload({
   client,
   customChannelId,
   onError = defaultOnError,
+  onUploadError,
 }: UseAttachmentUploadOptions): UseAttachmentUploadResult {
   const [items, setItems] = useState<AttachmentItem[]>([]);
 
@@ -201,11 +204,18 @@ export function useAttachmentUpload({
         const blobId = response.data?.[0]?.blobId;
 
         patch(id, blobId ? { status: 'success', blobId } : { status: 'error', error: '上傳失敗' });
-      } catch {
+      } catch (error) {
         patch(id, { status: 'error', error: '上傳失敗' });
+
+        try {
+          onUploadError?.(error);
+        } catch {
+          // The consumer's own error in their own callback. `upload` is not awaited, so letting it out
+          // would only surface as an unhandled rejection.
+        }
       }
     },
-    [client, customChannelId, patch],
+    [client, customChannelId, patch, onUploadError],
   );
 
   const addFiles = useCallback(
