@@ -5,7 +5,7 @@
 - Task ID: `REVIEW-110`
 - Status: `done`
 - BUILD Task: `BUILD-110`
-- Reviewed commit: `0cca4975`
+- Reviewed commit: `7f590304`
 - Reviewed branch: `jasonluo07/sdk-135-sandbox-hud-stuck`
 
 ---
@@ -56,7 +56,7 @@ test:          PASS — core 463, react 885
 
 ## §3 Functional Validation
 
-Vitest, and react-demo `/sandbox-hud` (port 5100, simulated backend responses) in Chrome. The lost connection and the removed `ready` event were made by rewriting the response in the page.
+Vitest, and react-demo `/sandbox-hud` (port 5100, simulated backend responses) in Chrome. The two new buttons simulate a run that ends before `ready` and a connection that the server cuts. The same two buttons were also run with the `channel.ts` of `main`: the HUD stayed in both cases.
 
 | R#  | Description                                             | Result | Note                                                                                                                         |
 | --- | ------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -68,7 +68,7 @@ Vitest, and react-demo `/sandbox-hud` (port 5100, simulated backend responses) i
 
 Two of the three new tests, and one updated test, fail on the code before the fix. The third new test guards R3 and passes on both.
 
-Not tested: a real backend with the fixed code. Four runs on Sindri dev always sent `ready` before `run.done`, so R1 could not be produced there.
+Not tested: the fixed code with a real backend. On Sindri dev (SDK before the fix), 4 of 7 stops during the launch ended the run without `ready`, and the HUD stayed. The first demo button sends the same event order.
 
 ---
 

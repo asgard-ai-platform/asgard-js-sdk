@@ -22,7 +22,12 @@ run 在收到 `asgard.sandbox.ready` 之前就結束時，「Sandbox 啟動中�
 2. 啟動途中連線中斷，沒有收到任何結束事件：HUD 8 秒後還在。
 3. 第 1 種情況之後再送一則訊息：舊的 HUD 直接沿用到新一輪，沒有重新等 1 秒。
 
-同一天在 Sindri dev 用新對話測真實後端 4 次，其中 3 次在 sandbox 啟動時按「停止生成」。後端接受停止（204），但每次都送出 `ready`，才送 `run.done`。第 1 種情況沒有在真實後端出現。第 2 種情況不需要後端送出事件，所以真實環境會發生。
+同一天在 Sindri dev 測真實後端，開新對話，在 sandbox 啟動時按「停止生成」，共 7 次：
+
+- 4 次出現第 1 種情況：約 1 秒後收到 `run.done`，沒有 `ready`，HUD 留在畫面上。
+- 3 次後端回 204，但沒有停止，仍送出 `ready` 並把整輪跑完。
+
+第 2 種情況在真實後端比較少見。後端的事件帶有續傳編號（SSE `id`），連線中斷後 SDK 會自動重連，run 還沒結束，HUD 留著是對的。重連被後端拒絕，或中斷前沒有收到編號時，run 才以錯誤結束。
 
 **名稱**：「HUD」是 `SandboxLaunchHud`。「啟動狀態」是 `Channel` 的 `sandboxPhase$`，值是 `idle`（閒置）、`launching`（啟動中）、`ready`（就緒）。
 
@@ -31,7 +36,7 @@ run 在收到 `asgard.sandbox.ready` 之前就結束時，「Sandbox 啟動中�
 **不在範圍**：
 
 - HUD 的外觀、1 秒門檻與「就緒」收尾動畫。
-- 後端在 sandbox 啟動時收到停止，仍把整輪跑完。這是後端行為。
+- 後端在 sandbox 啟動時收到停止，有時仍把整輪跑完。這是後端行為。
 - 發版與下游 bump。
 
 ---
@@ -76,7 +81,7 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 ## Implementation Tasks
 
 - [x] T1 (R1–R4): `packages/core/src/lib/channel.ts` — `settleRun()` 在啟動狀態是 `launching` 時改回 `idle`。`channel.spec.ts` 先補會失敗的測試（正常結束、連線錯誤、`ready` 後結束），再改既有的兩個測試：它們把「run 結束後仍是 `launching`」寫成預期結果。
-- [x] T2 (R5): `apps/react-demo` 的 `/sandbox-hud` 加一個按鈕，模擬「`ready` 前就結束」，讓驗收不必改寫 `fetch`。
+- [x] T2 (R5): `apps/react-demo` 的 `/sandbox-hud` 加兩個按鈕，模擬「`ready` 前就結束」與「啟動中斷線」，讓驗收不必改寫 `fetch`。
 - [x] T3 (R5): 跑 `npm run lint:packages` + `npm run format:check`，再跑 `npm run typecheck` + `npm run build:core && npm run build:react` + `npm run test:packages`。在 demo 走過 R1–R4。
 
 ---
@@ -97,7 +102,8 @@ Files:
 
 **Known limits**:
 
-- 在 Sindri dev，sandbox 啟動時按「停止生成」沒有效果：後端回 204，但仍把整輪跑完。這是後端行為，這次沒有處理。
+- 在 Sindri dev，sandbox 啟動時按「停止生成」不一定有效：7 次中有 3 次，後端回 204 但仍把整輪跑完。這是後端行為，這次沒有處理。
+- 連線中斷後 SDK 自動重連的期間，HUD 仍顯示「啟動中」。run 還沒結束，所以不清掉。
 
 ---
 
@@ -105,4 +111,5 @@ Files:
 
 - 2026-12-29: BUILD task created from https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/135 (Status: `draft`).
 - 2026-12-29: The user approved the plan, including the lost-connection case. Implementation started (Status: `draft → ready → in-progress`).
+- 2026-12-29: More runs on Sindri dev reproduced the ticket case with the real backend. The Brief was corrected. The demo got a second button for the lost connection.
 - 2026-12-29: All R# verified; lint, typecheck, build and tests green (Status: `in-progress → done`).
