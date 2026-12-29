@@ -33,6 +33,10 @@ export interface MessageFeedbackModalProps {
  * well" checkbox checked by default (most people will not type — the checkbox is what still turns a
  * bare 👍 into a signal the agent hears), then Cancel / Submit. Focus lands on the textarea on open;
  * Escape and a click on the backdrop cancel.
+ *
+ * Escape is handled on the dialog, so it only works while focus is inside: Tab wraps around, the card takes
+ * focus when a part of it that is not a control is clicked, and controls in flight are `aria-disabled` rather
+ * than `disabled` — the browser drops focus to `<body>` when the focused control is disabled (BUG-012).
  */
 export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNode {
   const { verdict, locale, onCancel, onSubmit } = props;
@@ -40,6 +44,7 @@ export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNod
   const [sendToAi, setSendToAi] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const titleId = useId();
   const errorId = useId();
@@ -111,6 +116,20 @@ export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNod
         event.stopPropagation();
         onCancel();
       }
+
+      if (event.key === 'Tab' && formRef.current) {
+        const controls = formRef.current.querySelectorAll<HTMLElement>('textarea, input, button');
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        const leaving = event.shiftKey
+          ? event.target === first || event.target === formRef.current
+          : event.target === last;
+
+        if (leaving) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
     },
     [onCancel, submitting],
   );
@@ -131,6 +150,8 @@ export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNod
       onKeyDown={handleKeyDown}
     >
       <form
+        ref={formRef}
+        tabIndex={-1}
         className={styles.modal}
         role="dialog"
         aria-modal="true"
@@ -150,15 +171,17 @@ export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNod
             onChange={(event): void => setComment(event.target.value)}
             placeholder={t(locale, good ? 'feedback.placeholderGood' : 'feedback.placeholderBad')}
             rows={4}
-            disabled={submitting}
+            readOnly={submitting}
           />
         </label>
         <label className={styles.send_to_ai} title={t(locale, 'feedback.sendToAiTitle')}>
           <input
             type="checkbox"
             checked={sendToAi}
-            onChange={(event): void => setSendToAi(event.target.checked)}
-            disabled={submitting}
+            onChange={(event): void => {
+              if (!submitting) setSendToAi(event.target.checked);
+            }}
+            aria-disabled={submitting}
           />
           {t(locale, 'feedback.sendToAi')}
         </label>
@@ -171,12 +194,14 @@ export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNod
           <button
             type="button"
             className={clsx(styles.button, styles['button--secondary'])}
-            onClick={onCancel}
-            disabled={submitting}
+            onClick={(): void => {
+              if (!submitting) onCancel();
+            }}
+            aria-disabled={submitting}
           >
             {t(locale, 'feedback.cancel')}
           </button>
-          <button type="submit" className={clsx(styles.button, styles['button--primary'])} disabled={submitting}>
+          <button type="submit" className={clsx(styles.button, styles['button--primary'])} aria-disabled={submitting}>
             {t(locale, submitting ? 'feedback.submitting' : 'feedback.submit')}
           </button>
         </div>

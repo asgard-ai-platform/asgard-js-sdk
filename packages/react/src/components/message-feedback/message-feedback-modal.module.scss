@@ -24,6 +24,11 @@
   border-radius: 12px;
   box-shadow: 0 16px 48px var(--asg-color-overlay-dark);
   color: var(--asgard-feedback-fg, var(--asg-color-text-primary));
+
+  // Focusable only so a click on a blank part keeps focus in the dialog; it is not a control to point at.
+  &:focus {
+    outline: none;
+  }
 }
 
 .title {
@@ -64,7 +69,7 @@
     border-color: var(--asgard-feedback-accent, var(--asg-color-primary));
   }
 
-  &:disabled {
+  &:read-only {
     opacity: 0.6;
   }
 }
@@ -81,6 +86,10 @@
     height: 16px;
     margin: 0;
     accent-color: var(--asgard-feedback-accent, var(--asg-color-primary));
+
+    &[aria-disabled='true'] {
+      opacity: 0.6;
+    }
   }
 }
 
@@ -109,7 +118,7 @@
   cursor: pointer;
   transition: opacity 0.15s ease, background-color 0.15s ease;
 
-  &:disabled {
+  &[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: 0.6;
   }
@@ -120,7 +129,7 @@
   color: var(--asgard-feedback-fg, var(--asg-color-text-primary));
   border-color: var(--asgard-feedback-border, var(--asg-color-border));
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     background-color: var(--asgard-feedback-hover-bg, var(--asg-color-bg));
   }
 }
@@ -129,7 +138,7 @@
   background-color: var(--asgard-feedback-accent, var(--asg-color-primary));
   color: var(--asgard-feedback-on-accent, var(--asg-color-primary-on-primary));
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     opacity: 0.9;
   }
 }
