@@ -164,3 +164,5 @@ None — awaiting task selection.
 | `REVIEW-114` | Review: pin the sent message and follow on request          | —        | done   | [REVIEW-114-pin-sent-message.md](./REVIEW-114-pin-sent-message.md)                                       |
 | `BUILD-116`  | Show Older Replies' Feedback Bar Only on Hover              | M        | done   | [BUILD-116-feedback-bar-on-hover.md](./BUILD-116-feedback-bar-on-hover.md)                               |
 | `REVIEW-116` | Review: Show Older Replies' Feedback Bar Only on Hover      | —        | done   | [REVIEW-116-feedback-bar-on-hover.md](./REVIEW-116-feedback-bar-on-hover.md)                             |
+| `BUILD-117`  | Do not draw an empty user message                           | S        | done   | [BUILD-117-empty-user-message.md](./BUILD-117-empty-user-message.md)                                     |
+| `REVIEW-117` | Review: do not draw an empty user message                   | —        | done   | [REVIEW-117-empty-user-message.md](./REVIEW-117-empty-user-message.md)                                   |
