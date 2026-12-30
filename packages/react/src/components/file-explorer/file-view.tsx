@@ -7,6 +7,8 @@ import { ArrowLeftIcon, CodeIcon, DownloadIcon, EyeIcon, CircleAlertIcon, Refres
 import { Spinner } from '../spinner';
 import { CodeEditor } from './code-editor';
 import { FsEntry, FsReadFile, FsSaveFile, FsWatchFile } from './types';
+import { useFileDraft } from './use-file-draft';
+import panelStyles from './file-explorer-panel.module.scss';
 import styles from './file-view.module.scss';
 
 type FileKind = 'markdown' | 'image' | 'text';
@@ -25,6 +27,11 @@ export interface FileViewProps {
   watchFile?: FsWatchFile;
   /** Report editing / unsaved-changes state so the host can guard mid-edit panel yanks (F-021 AC10). */
   onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * Report whether unsaved text waits for the user to choose between it and an agent write, from the moment the
+   * write is noticed (BUG-010). Reports false on unmount.
+   */
+  onConflictChange?: (open: boolean) => void;
   /**
    * Download the open file (≈ `GET fs/file`, saved under its own name). Absent → no download button at all, so a
    * consumer mounting this view on its own opts in rather than inheriting a dead control.
@@ -55,12 +62,23 @@ function kindOf(ext: string): FileKind {
  * picked by extension — read-only in preview, editable in edit, so both modes share one highlighted
  * rendering. `.md` previews as rendered markdown and edits as source; images preview only. Save debounces
  * to `onSaveFile` (≈ `PUT fs/file`); `fs/watch` reloads on an agent-side write and a manual refresh stays
- * available alongside it. Reports dirty state (AC10).
+ * available alongside it. An agent-side write during an unsaved edit is asked about rather than reloaded or
+ * overwritten (UC-037 Main Flow 4). Reports dirty state (AC10).
  */
 export function FileView(props: FileViewProps): ReactNode {
   const { locale = 'en-US' } = useAsgardTemplateContext();
-  const { sandboxName, file, readFile, onSaveFile, watchFile, onDirtyChange, onDownload, downloadDisabled, onBack } =
-    props;
+  const {
+    sandboxName,
+    file,
+    readFile,
+    onSaveFile,
+    watchFile,
+    onDirtyChange,
+    onConflictChange,
+    onDownload,
+    downloadDisabled,
+    onBack,
+  } = props;
   const ext = extOf(file.name);
   const kind = kindOf(ext);
   // Editing needs somewhere to save to. Without `onSaveFile` the debounced save below would clear the dirty
@@ -70,31 +88,26 @@ export function FileView(props: FileViewProps): ReactNode {
   const [chosenMode, setMode] = useState<'preview' | 'edit'>('preview');
   // A host can take `onSaveFile` away while the file is already open in source mode.
   const mode = canToggle ? chosenMode : 'preview';
-  const [content, setContent] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
-  // AC3 keeps a manual refresh alongside any watch-driven reload; bumping this re-reads from disk.
-  const [reloadKey, setReloadKey] = useState(0);
+  const { content, error, dirty, conflict, held, edit, reload, keepMine } = useFileDraft({
+    sourceId: sandboxName,
+    path: file.path,
+    readFile,
+    saveFile: onSaveFile,
+    watchFile,
+  });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const asking = conflict !== 'none';
 
-  // Load content. Keyed by sandbox + path, so switching files re-runs this.
+  // Answering removes the button that has focus, which would drop keyboard users back to the page.
   useEffect(() => {
-    let cancelled = false;
-    setContent(null);
-    setError(null);
-    setDirty(false);
+    if (!asking) return;
 
-    Promise.resolve(readFile ? readFile(sandboxName, file.path) : '')
-      .then(c => {
-        if (!cancelled) setContent(c);
-      })
-      .catch(e => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
-      });
+    const root = rootRef.current;
 
     return (): void => {
-      cancelled = true;
+      if (document.activeElement === document.body) root?.focus({ preventScroll: true });
     };
-  }, [sandboxName, file.path, readFile, reloadKey]);
+  }, [asking]);
 
   // Surface dirty state to the host (AC10) and clean it up on unmount.
   useEffect(() => {
@@ -105,40 +118,11 @@ export function FileView(props: FileViewProps): ReactNode {
     return (): void => onDirtyChange?.(false);
   }, [onDirtyChange]);
 
-  // Watch-and-reload (AC3). Read through a ref so a change in dirty state doesn't tear down the stream.
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-
   useEffect(() => {
-    if (!watchFile || !readFile) return;
+    onConflictChange?.(held);
 
-    return watchFile(sandboxName, file.path, () => {
-      // Never clobber an unsaved buffer; the manual refresh is there when the user does want to discard.
-      if (dirtyRef.current) return;
-
-      // Re-read in place rather than via `reloadKey`: no loading flash, and our own save echoing back as
-      // a WRITE event settles on the identical string, which React bails out of.
-      void Promise.resolve(readFile(sandboxName, file.path))
-        .then(setContent)
-        .catch(() => undefined);
-    });
-  }, [watchFile, readFile, sandboxName, file.path]);
-
-  // Edit → debounced save (≈ PUT fs/file).
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scheduleSave = (val: string): void => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-
-    saveTimer.current = setTimeout(() => {
-      void Promise.resolve(onSaveFile?.(sandboxName, file.path, val)).then(() => setDirty(false));
-    }, 400);
-  };
-
-  useEffect(() => {
-    return (): void => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    };
-  }, []);
+    return (): void => onConflictChange?.(false);
+  }, [held, onConflictChange]);
 
   const body = useMemo((): ReactNode => {
     if (content === null && !error) {
@@ -176,22 +160,11 @@ export function FileView(props: FileViewProps): ReactNode {
       );
     }
 
-    return (
-      <CodeEditor
-        ext={ext}
-        value={content ?? ''}
-        editable={mode === 'edit'}
-        onChange={val => {
-          setContent(val);
-          setDirty(true);
-          scheduleSave(val);
-        }}
-      />
-    );
-  }, [content, error, kind, mode, file.name, ext, locale]);
+    return <CodeEditor ext={ext} value={content ?? ''} editable={mode === 'edit'} onChange={edit} />;
+  }, [content, error, kind, mode, file.name, ext, locale, edit]);
 
   return (
-    <div className={styles.root}>
+    <div ref={rootRef} tabIndex={-1} className={styles.root}>
       <div className={styles.header}>
         <button type="button" onClick={onBack} className={styles.back} title={t(locale, 'fileExplorer.backToTree')}>
           <ArrowLeftIcon size={15} />
@@ -201,7 +174,7 @@ export function FileView(props: FileViewProps): ReactNode {
         <div className={styles.actions}>
           <button
             type="button"
-            onClick={() => setReloadKey(k => k + 1)}
+            onClick={reload}
             aria-label={t(locale, 'fileExplorer.reloadFile')}
             title={t(locale, 'fileExplorer.reload')}
             className={styles.actionBtn}
@@ -235,6 +208,25 @@ export function FileView(props: FileViewProps): ReactNode {
           )}
         </div>
       </div>
+      {asking && (
+        <div className={panelStyles.notice} role="alert">
+          <CircleAlertIcon size={14} className={panelStyles.noticeIcon} />
+          <div className={panelStyles.noticeText}>
+            {t(locale, 'fileExplorer.conflict')}
+            <div className={panelStyles.noticeActions}>
+              <button type="button" className={panelStyles.noticeAction} onClick={reload}>
+                {t(locale, 'fileExplorer.conflictReload')}
+              </button>
+              <button type="button" className={panelStyles.noticeAction} onClick={keepMine}>
+                {t(locale, 'fileExplorer.conflictKeepMine')}
+              </button>
+              {conflict === 'save-failed' && (
+                <span className={panelStyles.noticeError}>{t(locale, 'fileExplorer.conflictSaveFailed')}</span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       <div className={styles.body}>{body}</div>
     </div>
   );

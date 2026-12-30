@@ -473,6 +473,7 @@ export function FileExplorerView(): ReactNode {
       onSaveFile={providers.saveFile}
       watchFile={providers.watchFile}
       onDirtyChange={controller.setEditingDirty}
+      onConflictChange={controller.setConflictOpen}
       // The tree's own download, not a second path: same provider call, so the bytes and the saved name are
       // whatever the tree would have produced for this entry.
       onDownload={() => actDownload(openFile)}

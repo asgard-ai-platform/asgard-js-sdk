@@ -100,7 +100,8 @@ export interface FileExplorerController {
   /**
    * open-file card / deep-link entry: select the source + request a reveal of `absolutePath`, ending in the
    * viewer. `reveal` (default true) also opens the built-in aside; pass `reveal: false` to expose the intent
-   * without yanking the panel (F-021 AC9 notify-not-force).
+   * without yanking the panel (F-021 AC9 notify-not-force). With `reveal: false` the request is dropped while
+   * unsaved text waits for the user's answer to an agent write (BUG-010): following it would lose that text.
    */
   requestFile: (sourceId: string, absolutePath: string, options?: RequestFileOptions) => void;
   /**
@@ -110,6 +111,8 @@ export interface FileExplorerController {
   requestFolder: (sourceId: string, absolutePath: string, options?: RequestFileOptions) => void;
   /** FileView reports its dirty state here so the arrival wiring can decline to yank mid-edit (AC10). */
   setEditingDirty: (dirty: boolean) => void;
+  /** FileView reports here that unsaved text waits for the user's answer; see {@link requestFile}. */
+  setConflictOpen: (open: boolean) => void;
   /** Read one source's view, falling back to {@link EMPTY_SOURCE_VIEW} for a source never visited. */
   sourceView: (sourceId: string | null) => SourceViewState;
   /**
@@ -140,6 +143,7 @@ export function useFileExplorerController({
   const [isEditingDirty, setIsEditingDirty] = useState(false);
   const [sourceViews, setSourceViews] = useState<Record<string, SourceViewState>>({});
   const nonce = useRef(0);
+  const conflictOpenRef = useRef(false);
 
   const openExplorer = useCallback((): void => setOpen(true), []);
   const closeExplorer = useCallback((): void => setOpen(false), []);
@@ -155,8 +159,11 @@ export function useFileExplorerController({
   // request, and splitting the body would be two copies of "bump the nonce, open, select the source".
   const request = useCallback(
     (kind: 'file' | 'folder', sourceId: string, absolutePath: string, options?: RequestFileOptions): void => {
+      const reveal = options?.reveal ?? true;
+      if (!reveal && conflictOpenRef.current) return;
+
       nonce.current += 1;
-      if (options?.reveal ?? true) setOpen(true);
+      if (reveal) setOpen(true);
 
       setActiveSandboxName(sourceId);
       setRequestedFile({ kind, sourceId, sandboxName: sourceId, absolutePath, nonce: nonce.current });
@@ -176,6 +183,9 @@ export function useFileExplorerController({
   );
 
   const setEditingDirty = useCallback((dirty: boolean): void => setIsEditingDirty(dirty), []);
+  const setConflictOpen = useCallback((value: boolean): void => {
+    conflictOpenRef.current = value;
+  }, []);
 
   const sourceView = useCallback(
     (sourceId: string | null): SourceViewState =>
@@ -207,6 +217,7 @@ export function useFileExplorerController({
       requestFile,
       requestFolder,
       setEditingDirty,
+      setConflictOpen,
       sourceView,
       updateSourceView,
     }),
@@ -223,6 +234,7 @@ export function useFileExplorerController({
       requestFile,
       requestFolder,
       setEditingDirty,
+      setConflictOpen,
       sourceView,
       updateSourceView,
     ],

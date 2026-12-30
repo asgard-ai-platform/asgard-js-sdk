@@ -7,11 +7,12 @@ import {
   FileExplorerPanel,
   FsProviders,
   FsSource,
+  createSandboxFsProviders,
   useFileExplorerController,
   type Locale,
 } from '@asgard-js/react';
 import '@asgard-js/react/style';
-import { HttpError, LaunchedSandbox, SandboxFsListResult } from '@asgard-js/core';
+import { AsgardServiceClient, HttpError, LaunchedSandbox, SandboxFsListResult } from '@asgard-js/core';
 import { DemoWrapper } from '../../components/demo-wrapper';
 
 const MOCK_ENDPOINT = `${typeof window !== 'undefined' ? window.location.origin : ''}/mock-asgard`;
@@ -272,6 +273,9 @@ async function writeExternally(path: string): Promise<void> {
   });
 }
 
+/** The real sandbox providers over the mock endpoints, so these panels get `fs/watch` like the built-in aside. */
+const WATCHED_PROVIDERS = createSandboxFsProviders(new AsgardServiceClient({ botProviderEndpoint: MOCK_ENDPOINT }));
+
 /** F-034 paths, named once: the two reveal targets and the one that is deliberately off the tree. */
 const FOLDER_TARGET = '/home/user/project/out/archive';
 const FILE_TARGET = '/home/user/project/out/manifest.json';
@@ -378,6 +382,9 @@ export function FileExplorer(): ReactNode {
   const scopeWideController = useFileExplorerController({ activeSourceId: WRITABLE_SOURCE.id });
   const scopeNarrowController = useFileExplorerController({ activeSourceId: WRITABLE_SOURCE.id });
   const [writableListed, setWritableListed] = useState(true);
+  // BUG-010 pair — an agent write during an unsaved edit.
+  const conflictWideController = useFileExplorerController({ activeSourceId: FIXED_SOURCE.id });
+  const conflictNarrowController = useFileExplorerController({ activeSourceId: FIXED_SOURCE.id });
   const scopeSources = writableListed ? [WRITABLE_SOURCE, READ_ONLY_SOURCE] : [READ_ONLY_SOURCE];
 
   const providers = useMemo(
@@ -731,8 +738,8 @@ export function FileExplorer(): ReactNode {
         <p style={{ fontSize: '0.85rem', color: '#666' }}>
           在上面的 builtin aside 裡開啟 <code>notes.txt</code> 的預覽，然後按這顆鈕：它繞過面板、直接對 mock 端點
           <code>PUT fs/file</code>（等同 agent 在 sandbox 裡改檔）。mock 的 <code>fs/watch</code> SSE 推一則
-          <code>change</code>，FileView 隨即重讀、內容就地換掉——不必按重新整理。編輯中（右上有未存圓點）時會
-          <strong>跳過</strong>重載，不會蓋掉還沒存的內容。
+          <code>change</code>，FileView 隨即重讀、內容就地換掉——不必按重新整理。編輯中（檔名旁有未存圓點）時
+          <strong>不會</strong>重載，也不會自動存檔，而是顯示提示列讓使用者選。
         </p>
         <button
           type="button"
@@ -742,6 +749,42 @@ export function FileExplorer(): ReactNode {
         >
           模擬 agent 寫入 notes.txt
         </button>
+
+        <h4 style={{ marginTop: '1rem' }}>編輯中 agent 改了同一個檔（BUG-010）——寬窄並排</h4>
+        <p style={{ fontSize: '0.85rem', color: '#666' }}>
+          先按下面的鈕，再開啟 <code>notes.txt</code>、切換為編輯，並持續打字到 agent 寫入。提示列出現後，
+          自動存檔暫停：選<strong>重載</strong>換成 agent 的版本，選<strong>保留我的</strong>存入自己的內容。
+          兩個面板與上面的 aside 讀寫同一份檔案，所以在其中一個存檔，對另一個來說就是別人改了檔案。
+        </p>
+        <LocaleSwitch value={batchLocale} onChange={setBatchLocale} />
+        <button
+          type="button"
+          data-testid="simulate-agent-write-delayed"
+          onClick={() => window.setTimeout(() => void writeExternally('/home/user/project/notes.txt'), 3000)}
+          style={{ padding: '0.4rem 0.75rem', marginBottom: '0.5rem', cursor: 'pointer' }}
+        >
+          3 秒後模擬 agent 寫入 notes.txt
+        </button>
+        <AsgardTemplateContextProvider locale={batchLocale}>
+          <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 28rem', minWidth: 0 }}>
+              <div style={{ fontSize: '0.8rem', color: '#666', marginBottom: '0.25rem' }}>
+                寬（full-bleed，實裝形態）
+              </div>
+              <div style={{ height: '420px' }} data-testid="conflict-wide">
+                <FileExplorerPanel sandboxes={SANDBOXES} controller={conflictWideController} {...WATCHED_PROVIDERS} />
+              </div>
+            </div>
+            <div style={{ flex: '0 0 343px' }}>
+              <div style={{ fontSize: '0.8rem', color: '#666', marginBottom: '0.25rem' }}>
+                窄（343px，預設 theme 寬度）
+              </div>
+              <div style={{ width: '343px', height: '420px' }} data-testid="conflict-narrow">
+                <FileExplorerPanel sandboxes={SANDBOXES} controller={conflictNarrowController} {...WATCHED_PROVIDERS} />
+              </div>
+            </div>
+          </div>
+        </AsgardTemplateContextProvider>
 
         <h3 style={{ marginTop: '1.5rem' }}>空狀態 Nudge（F-021 AC4）</h3>
         <p style={{ fontSize: '0.85rem', color: '#666' }}>
