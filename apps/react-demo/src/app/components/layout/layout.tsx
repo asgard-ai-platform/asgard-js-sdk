@@ -78,6 +78,7 @@ const navItems = [
   { to: '/clear-channel', label: 'Clear Channel (F-039)' },
   { to: '/message-feedback', label: 'Message Feedback (F-033)' },
   { to: '/feedback-visibility', label: 'Feedback Visibility (F-043)' },
+  { to: '/empty-user-message', label: 'Empty User Message (BUG-020)' },
 ];
 
 export function Layout({ children }: LayoutProps): ReactNode {
