@@ -92,6 +92,25 @@ const dialogTitle = (): string | null | undefined =>
 const textarea = (): HTMLTextAreaElement => screen.getByRole('textbox') as HTMLTextAreaElement;
 const checkbox = (): HTMLInputElement => screen.getByRole('checkbox') as HTMLInputElement;
 const submitButton = (): HTMLButtonElement => screen.getByRole('button', { name: 'Submit' }) as HTMLButtonElement;
+const cancelButton = (): HTMLButtonElement => screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+
+/** Mounts with a post that stays in flight until the test settles it. */
+function mountWithPendingPost(): {
+  sendMessageFeedback: ReturnType<typeof vi.fn>;
+  settle: { resolve: () => void; reject: (error: Error) => void };
+} {
+  const settle = { resolve: (): void => undefined, reject: (_error: Error): void => undefined };
+  const sendMessageFeedback = vi.fn().mockImplementation(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        settle.resolve = resolve;
+        settle.reject = reject;
+      }),
+  );
+  mount(botMessage(), { sendMessageFeedback });
+
+  return { sendMessageFeedback, settle };
+}
 
 afterEach(cleanup);
 
@@ -240,25 +259,100 @@ describe('F-033 R8 / R10 — submitting', () => {
     expect(dialog()).toBeTruthy();
   });
 
-  it('disables Submit while the request is in flight', async () => {
-    let release: () => void = () => undefined;
-    const sendMessageFeedback = vi.fn().mockImplementation(
-      () =>
-        new Promise<void>(resolve => {
-          release = resolve;
-        }),
-    );
-    mount(botMessage(), { sendMessageFeedback });
+  it('takes no second submission, edit or cancel while the request is in flight', async () => {
+    const { sendMessageFeedback, settle } = mountWithPendingPost();
+
+    fireEvent.click(good());
+    fireEvent.change(textarea(), { target: { value: 'sent' } });
+    fireEvent.click(submitButton());
+
+    const pending = await screen.findByRole('button', { name: 'Submitting…' });
+    expect(pending.getAttribute('aria-disabled')).toBe('true');
+    expect(cancelButton().getAttribute('aria-disabled')).toBe('true');
+    expect(checkbox().getAttribute('aria-disabled')).toBe('true');
+    expect(textarea().readOnly).toBe(true);
+
+    fireEvent.click(pending);
+    fireEvent.click(checkbox());
+    fireEvent.click(cancelButton());
+    fireEvent.keyDown(pending, { key: 'Escape' });
+    fireEvent.mouseDown(dialog().parentElement as HTMLElement);
+
+    expect(sendMessageFeedback).toHaveBeenCalledTimes(1);
+    expect(checkbox().checked).toBe(true);
+    expect(dialog()).toBeTruthy();
+
+    await act(async () => settle.resolve());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('BUG-012 — keyboard focus stays in the dialog', () => {
+  it('never natively disables a control in flight, which is what made the browser drop focus', async () => {
+    const { settle } = mountWithPendingPost();
+
+    fireEvent.click(good());
+    submitButton().focus();
+    fireEvent.click(submitButton());
+
+    const pending = await screen.findByRole('button', { name: 'Submitting…' });
+    expect(dialog().querySelectorAll(':disabled')).toHaveLength(0);
+    expect(document.activeElement).toBe(pending);
+
+    await act(async () => settle.reject(new Error('HTTP 404')));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(document.activeElement).toBe(submitButton());
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps focus when the backdrop is pressed in flight, so Escape still works after a failure', async () => {
+    const { settle } = mountWithPendingPost();
 
     fireEvent.click(good());
     fireEvent.click(submitButton());
+    await screen.findByRole('button', { name: 'Submitting…' });
 
-    await waitFor(() =>
-      expect((screen.getByRole('button', { name: 'Submitting…' }) as HTMLButtonElement).disabled).toBe(true),
-    );
+    // `fireEvent` returns false when the handler prevented the default, which is what would move the focus.
+    expect(fireEvent.mouseDown(dialog().parentElement as HTMLElement)).toBe(false);
+    // Inside the dialog the default has to stay: it is what puts the caret in the comment field.
+    expect(fireEvent.mouseDown(textarea())).toBe(true);
 
-    await act(async () => release());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => settle.reject(new Error('HTTP 404')));
+  });
+
+  // Safari's own Tab skips checkboxes and buttons, so a trap that only acts on the last button never runs there.
+  it('walks every control on Tab and Shift+Tab, wraps at both ends, and leaves no step to the browser', () => {
+    mount();
+    fireEvent.click(good());
+
+    const walk = (init: { shiftKey?: boolean }): Element[] =>
+      Array.from({ length: 4 }, () => {
+        // `fireEvent` returns false when the handler prevented the default.
+        expect(fireEvent.keyDown(document.activeElement as Element, { key: 'Tab', ...init })).toBe(false);
+
+        return document.activeElement as Element;
+      });
+
+    expect(walk({})).toEqual([checkbox(), cancelButton(), submitButton(), textarea()]);
+    expect(walk({ shiftKey: true })).toEqual([submitButton(), cancelButton(), checkbox(), textarea()]);
+  });
+
+  it('takes focus itself when a part that is not a control is clicked, without becoming a tab stop', () => {
+    mount();
+    fireEvent.click(good());
+
+    dialog().focus();
+    expect(document.activeElement).toBe(dialog());
+    expect(dialog().tabIndex).toBe(-1);
+
+    fireEvent.keyDown(dialog(), { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(submitButton());
+
+    dialog().focus();
+    fireEvent.keyDown(dialog(), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
