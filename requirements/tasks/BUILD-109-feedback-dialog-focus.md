@@ -73,6 +73,7 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 - `R4` While a submission is in flight, the four controls shall keep the current dimmed look and shall be announced as unavailable or read-only to assistive technology. → T1
 - `R5` When the user presses Tab on the last control, focus shall move to the first control of the dialog; when the user presses Shift+Tab on the first control, focus shall move to the last. → T2
 - `R6` When the user clicks a part of the dialog that is not a control, focus shall stay inside the dialog, and Escape shall close it. → T2
+- `R8`（2026-12-30 補）When the user presses the backdrop while a submission is in flight, focus shall stay inside the dialog, so Escape still closes it after a failure. → T2
 - `R7` (Smoke check) When the developer runs `npm run build:core && npm run build:react` and opens `/message-feedback` (`npm run serve:react-demo -- -- --port 5100`), the wide and the 375px shell shall show R1–R6 with no page errors. → T3
 
 ---
@@ -113,3 +114,4 @@ Files:
 - 2026-12-29: The user approved the plan and chose to fix all four cases. Implementation started (Status: `draft → ready → in-progress`).
 - 2026-12-29: A WebKit run showed that Tab left the dialog from the comment field. The dialog now moves focus on every Tab.
 - 2026-12-29: All R# verified; lint, typecheck, build and tests green (Status: `in-progress → done`).
+- 2026-12-30: A code review found that pressing the backdrop during a submission still moved the focus out. Added R8 and fixed it.

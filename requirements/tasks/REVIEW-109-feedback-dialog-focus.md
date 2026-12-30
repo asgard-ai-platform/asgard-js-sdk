@@ -58,15 +58,16 @@ test:          PASS — core 460, react 888
 
 Vitest, and react-demo `/message-feedback` (port 5100, simulated backend responses) in Chromium, Firefox and WebKit. WebKit is the Playwright build, not the Safari app.
 
-| R#  | Description                                             | Result | Note                                                                                                |
-| --- | ------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------- |
-| R1  | Focus stays on the control during a submission          | Pass   | Vitest; fails on the old code. Demo: from Submit and from the checkbox                              |
-| R2  | After a failure, focus is inside and Escape closes      | Pass   | Vitest; fails on the old code. Demo: delayed 404, one `POST` in total                               |
-| R3  | No edit, second request or close during a submission    | Pass   | Vitest. Demo: Enter, Escape and typing have no effect                                               |
-| R4  | Same dimmed look; announced as unavailable or read-only | Pass   | Vitest for the attributes. Demo: opacity 0.6 on all four controls. Not checked with a screen reader |
-| R5  | Tab and Shift+Tab wrap around                           | Pass   | Vitest; fails on the old code. Demo: real key presses in all three browsers                         |
-| R6  | A click on a blank part keeps focus inside              | Pass   | Vitest; fails on the old code. Demo: click on the title, then Escape closes                         |
-| R7  | Smoke check                                             | Pass   | `build:core` and `build:react` pass; wide and 375px shells; no page errors                          |
+| R#  | Description                                                  | Result | Note                                                                                                               |
+| --- | ------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------ |
+| R1  | Focus stays on the control during a submission               | Pass   | Vitest; fails on the old code. Demo: from Submit and from the checkbox                                             |
+| R2  | After a failure, focus is inside and Escape closes           | Pass   | Vitest; fails on the old code. Demo: delayed 404, one `POST` in total                                              |
+| R3  | No edit, second request or close during a submission         | Pass   | Vitest. Demo: Enter, Escape and typing have no effect                                                              |
+| R4  | Same dimmed look; announced as unavailable or read-only      | Pass   | Vitest for the attributes. Demo: opacity 0.6 on all four controls. Not checked with a screen reader                |
+| R5  | Tab and Shift+Tab wrap around                                | Pass   | Vitest; fails on the old code. Demo: real key presses in all three browsers                                        |
+| R6  | A click on a blank part keeps focus inside                   | Pass   | Vitest; fails on the old code. Demo: click on the title, then Escape closes                                        |
+| R8  | Pressing the backdrop during a submission keeps focus inside | Pass   | Vitest; fails on the old code. Demo: delayed 500, wide and 375px shells in Chrome; Escape closes after the failure |
+| R7  | Smoke check                                                  | Pass   | `build:core` and `build:react` pass; wide and 375px shells; no page errors                                         |
 
 ---
 
@@ -80,3 +81,4 @@ Vitest, and react-demo `/message-feedback` (port 5100, simulated backend respons
 
 - 2026-12-29: REVIEW task created, paired with BUILD-109 (Status: `draft`).
 - 2026-12-29: §1 and §3 complete — all R# Pass, 0 BLOCKERs (Status: `draft → in-progress → done`).
+- 2026-12-30: R8 checked after the code review, 0 BLOCKERs.
