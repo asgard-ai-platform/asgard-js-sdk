@@ -2,7 +2,6 @@ import { ReactNode, useState, useRef, useMemo, useEffect, useCallback } from 're
 import { TemplateBox, TemplateBoxContent } from '../template-box';
 import styles from './video-template.module.scss';
 import { ConversationBotMessage, VideoMessageTemplate } from '@asgard-js/core';
-import { useAsgardContext } from '../../../context/asgard-service-context';
 import { useAsgardThemeContext } from '../../../context/asgard-theme-context';
 
 interface VideoTemplateProps {
@@ -74,37 +73,12 @@ export function VideoTemplate(props: VideoTemplateProps): ReactNode {
 
   const { template: themeTemplate } = useAsgardThemeContext();
 
-  const { messageBoxBottomRef } = useAsgardContext();
   const [isPlaying, setIsPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const videoBoxRef = useRef<HTMLDivElement>(null);
   const [videoDimensions, setVideoDimensions] = useState<{ width: number; height: number } | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const [containerHeight, setContainerHeight] = useState<number>(0);
-
-  // Auto scroll to bottom when VIDEO message is rendered to fully display the preview
-  useEffect(() => {
-    // Delay slightly to ensure image has started loading
-    const timer = setTimeout(() => {
-      if (messageBoxBottomRef.current) {
-        messageBoxBottomRef.current.scrollIntoView({ behavior: 'smooth' });
-      }
-    }, 100);
-
-    return (): void => {
-      clearTimeout(timer);
-    };
-  }, [messageBoxBottomRef]);
-
-  // Trigger scroll again when preview image is loaded (ensure image height is calculated)
-  const handleImageLoad = (): void => {
-    if (messageBoxBottomRef.current) {
-      // Slight delay to ensure DOM is updated
-      setTimeout(() => {
-        messageBoxBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 50);
-    }
-  };
 
   // Check if it's a YouTube URL and get video ID
   const isYouTube = useMemo(() => isYouTubeUrl(originalContentUrl), [originalContentUrl]);
@@ -230,7 +204,7 @@ export function VideoTemplate(props: VideoTemplateProps): ReactNode {
         <div ref={videoBoxRef} className={styles.video_box}>
           {!isPlaying ? (
             <div className={styles.video_preview} onClick={handlePlayClick}>
-              <img src={previewImageUrl} alt="Video preview" onLoad={handleImageLoad} />
+              <img src={previewImageUrl} alt="Video preview" />
               <div className={styles.play_button}>
                 <svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <circle cx="24" cy="24" r="24" fill="rgba(0, 0, 0, 0.6)" />

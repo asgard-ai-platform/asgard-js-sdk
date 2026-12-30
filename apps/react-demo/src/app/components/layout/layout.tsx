@@ -70,12 +70,15 @@ const navItems = [
   { to: '/prompt-suggestion', label: 'Prompt Suggestion (F-028)' },
   { to: '/needs-input', label: 'Needs-Input Callout (F-041)' },
   { to: '/long-message', label: 'Long Bot Message (sdk-pm#145)' },
+  { to: '/thread-scroll', label: 'Thread Scroll: Pin and Follow (F-042)' },
   { to: '/question-template', label: 'Question Card (F-029)' },
   { to: '/attachment-rejoin', label: 'Replayed attachments (#448)' },
   { to: '/canvas-card', label: 'Canvas Card (F-030)' },
   { to: '/delete-channel', label: 'Delete Channel (F-032)' },
   { to: '/clear-channel', label: 'Clear Channel (F-039)' },
   { to: '/message-feedback', label: 'Message Feedback (F-033)' },
+  { to: '/feedback-visibility', label: 'Feedback Visibility (F-043)' },
+  { to: '/empty-user-message', label: 'Empty User Message (BUG-020)' },
 ];
 
 export function Layout({ children }: LayoutProps): ReactNode {

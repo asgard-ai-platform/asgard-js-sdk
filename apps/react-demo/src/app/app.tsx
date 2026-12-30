@@ -31,6 +31,7 @@ import { OnChannelReady } from './routes/on-channel-ready';
 import { FooterEndActions } from './routes/footer-end-actions';
 import { RenderFooter } from './routes/render-footer';
 import { TextNewlines } from './routes/text-newlines';
+import { ThreadScroll } from './routes/thread-scroll';
 import { HistoryScrollBug } from './routes/history-scroll-bug';
 import { ChannelHomeDownload } from './routes/channel-home-download';
 import { UploadMimeConstraint } from './routes/upload-mime-constraint';
@@ -78,6 +79,8 @@ import { StopGenerationRoute } from './routes/stop-generation';
 import { AllFeaturesRoute } from './routes/all-features';
 import { AllFeaturesWideRoute } from './routes/all-features-wide';
 import { MessageFeedbackRoute } from './routes/message-feedback';
+import { FeedbackVisibilityRoute } from './routes/feedback-visibility';
+import { EmptyUserMessageRoute } from './routes/empty-user-message';
 
 export function App(): React.ReactElement {
   return (
@@ -89,6 +92,8 @@ export function App(): React.ReactElement {
         <Route path="/attachment-rejoin" element={<AttachmentRejoinRoute />} />
         <Route path="/canvas-card" element={<CanvasCardRoute />} />
         <Route path="/message-feedback" element={<MessageFeedbackRoute />} />
+        <Route path="/feedback-visibility" element={<FeedbackVisibilityRoute />} />
+        <Route path="/empty-user-message" element={<EmptyUserMessageRoute />} />
         <Route path="/data-insight-style" element={<DataInsightStyle />} />
         <Route path="/features" element={<Features />} />
         <Route path="/theme" element={<Theme />} />
@@ -118,6 +123,7 @@ export function App(): React.ReactElement {
         <Route path="/footer-end-actions" element={<FooterEndActions />} />
         <Route path="/render-footer" element={<RenderFooter />} />
         <Route path="/text-newlines" element={<TextNewlines />} />
+        <Route path="/thread-scroll" element={<ThreadScroll />} />
         <Route path="/history-scroll-bug" element={<HistoryScrollBug />} />
         <Route path="/channel-home-download" element={<ChannelHomeDownload />} />
         <Route path="/upload-mime-constraint" element={<UploadMimeConstraint />} />

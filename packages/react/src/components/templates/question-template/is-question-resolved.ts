@@ -1,4 +1,5 @@
 import type { ConversationMessage } from '@asgard-js/core';
+import { hasUserContent } from '../../../utils/has-user-content';
 
 /**
  * Whether a question card's moment has passed (F-029 R9 / R11, UC-050).
@@ -9,7 +10,8 @@ import type { ConversationMessage } from '@asgard-js/core';
  * the transcript under forms that can never be completed.
  *
  * The criterion is therefore purely derived: **if any user message follows the card, its moment has
- * passed** — whether the user filled the form or simply typed something else. Because it reads only
+ * passed** — whether the user filled the form or simply typed something else. A user message without
+ * text and attachments does not count: nobody answered with it (BUG-020). Because it reads only
  * message order, refresh, rejoin, and a second device all reach the same answer.
  *
  * An unknown `messageId` counts as unresolved: a card that is not in the transcript cannot have been
@@ -20,5 +22,5 @@ export function isQuestionResolved(messages: ConversationMessage[], messageId: s
 
   if (index === -1) return false;
 
-  return messages.slice(index + 1).some(message => message.type === 'user');
+  return messages.slice(index + 1).some(hasUserContent);
 }

@@ -1,4 +1,4 @@
-import { Fragment, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ConversationMessage,
   ConversationToolCallMessage,
@@ -24,9 +24,12 @@ import { DEFAULT_CONTENT_MAX_WIDTH, useAsgardThemeContext } from '../../../conte
 import { useAsgardTemplateContext } from '../../../context/asgard-template-context';
 import { Locale } from '../../../i18n';
 import clsx from 'clsx';
-import { useResizeObserver } from '../../../hooks';
+import { preloadStreamdown } from '../../templates/text-template/streamdown-client';
 import { SubagentList } from '../subagent-list';
 import { TaskList } from '../task-list';
+import { JumpToLatestButton } from './jump-to-latest-button';
+import { useThreadScroll } from './use-thread-scroll';
+import { hasUserContent } from '../../../utils/has-user-content';
 
 // Helper type for grouped messages
 type MessageGroup =
@@ -106,9 +109,6 @@ function toolCallToItemData(toolCall: ConversationToolCallMessage, locale: Local
   };
 }
 
-/** 判斷「是否在底部」的閾值 */
-const BOTTOM_THRESHOLD = 50;
-
 /**
  * @param hideRunChrome When true, the built-in docked strip below is not rendered — the consumer takes
  *   over placing and styling the run-chrome, deriving it from the same `conversation` with
@@ -118,104 +118,11 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
   const { chatbot } = useAsgardThemeContext();
   const { renderToolCallGroup, locale = 'en-US' } = useAsgardTemplateContext();
 
-  const {
-    messages,
-    conversation,
-    messageBoxBottomRef,
-    scrollContainerRef,
-    isFollowingLatest,
-    setFollowingLatest,
-    scrollToBottom,
-    programmaticScrollToBottom,
-  } = useAsgardContext();
+  const { messages, conversation, messageBoxBottomRef, scrollContainerRef, isRunning } = useAsgardContext();
 
-  const lastMessageCountRef = useRef<number>(0);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const didInitialScrollRef = useRef<boolean>(false);
+  useEffect(preloadStreamdown, []);
 
-  // 初次有 messages 時，在 browser paint 之前同步把 chat 滾到底，避免：
-  // 1. 看到「先頂部 → 然後跳/滾到底」的閃爍
-  // 2. ResizeObserver + 'smooth' scroll 的 race condition — smooth 動畫期間
-  //    fire 的 'scroll' events 會被下方 handleScroll 誤判為使用者滾走，把
-  //    isFollowingLatest 設成 false，後續 async 內容（例如圖片載入）造成的
-  //    layout 增高就不再被追，scroll 停在半路。
-  // useLayoutEffect 在 commit DOM 之後、瀏覽器 paint 之前同步執行；
-  // 此時 scroll 事件監聽器（下方 useEffect）尚未掛上，所以直接設 scrollTop
-  // 不會觸發 handleScroll，也就不會錯誤更新 isFollowingLatest。
-  useLayoutEffect(() => {
-    if (didInitialScrollRef.current) return;
-
-    if (!messages || messages.size === 0) return;
-
-    const container = scrollContainerRef.current;
-
-    if (!container) return;
-
-    container.scrollTop = container.scrollHeight;
-    didInitialScrollRef.current = true;
-  }, [messages, scrollContainerRef]);
-
-  // 監聽滾動事件，根據距離底部的距離判斷是否跟隨
-  useEffect(() => {
-    const scrollContainer = scrollContainerRef.current;
-    if (!scrollContainer) return;
-
-    let lastScrollTop = scrollContainer.scrollTop;
-
-    function handleScroll(): void {
-      if (!scrollContainer) return;
-
-      const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
-      const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
-      const movedUp = scrollTop < lastScrollTop;
-
-      lastScrollTop = scrollTop;
-
-      // 距離底部 > 50px → 不跟隨；<= 50px 且是往下捲到的 → 跟隨。
-      // asgard-sdk-pm#145 — a near-bottom position reached by moving *up* is the browser clamping scrollTop
-      // after the content shrank, not the user returning to the bottom. Expanding the last message shrinks it
-      // for one render (its show-more button goes before the new lines are painted); treating that clamp as
-      // "back at the bottom" turned following on again and scrolled the new lines out of view.
-      if (distanceFromBottom > BOTTOM_THRESHOLD) {
-        setFollowingLatest(false);
-      } else if (!movedUp) {
-        setFollowingLatest(true);
-      }
-    }
-
-    scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
-
-    return (): void => {
-      scrollContainer.removeEventListener('scroll', handleScroll);
-    };
-  }, [scrollContainerRef, setFollowingLatest]);
-
-  // 當使用者發送新訊息時，強制滾動到底部並恢復跟隨
-  useEffect(() => {
-    const currentMessageCount = messages?.size ?? 0;
-    const hasNewMessage = currentMessageCount > lastMessageCountRef.current;
-
-    lastMessageCountRef.current = currentMessageCount;
-
-    if (hasNewMessage && messages && messages.size > 0) {
-      const messagesArray = Array.from(messages.values());
-      const lastMessage = messagesArray[messagesArray.length - 1];
-
-      if (lastMessage?.type === 'user') {
-        scrollToBottom('smooth');
-      }
-    }
-  }, [messages, scrollToBottom]);
-
-  // 監聽內容區域高度變化來自動滾動（DOM-based）
-  // 這比監聽 React 狀態更可靠，因為直接響應實際的 DOM 變化
-  const onContentResize = useCallback(() => {
-    if (!isFollowingLatest) return;
-
-    programmaticScrollToBottom('smooth');
-  }, [isFollowingLatest, programmaticScrollToBottom]);
-
-  useResizeObserver({ ref: contentRef, onResize: onContentResize });
+  const { contentRef, floorRef, showJumpToLatest, jumpToLatest } = useThreadScroll();
 
   // F-010 / F-012 — the Task / Subagent live-state panels, derived from the conversation store. They
   // render in a fixed strip below the scroll box (see the JSX), pinned above the thread↔composer seam.
@@ -272,6 +179,11 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
   // Grouped once per render so each tool-call group can tell whether later content has sealed it
   // (anything after it → the assistant moved on → the finished group may auto-collapse).
   const messageGroups = groupMessages(Array.from(messages?.values() ?? []));
+  // F-043 — everything after the user's last message is the latest turn, however many replies it has.
+  const lastUserIndex = messageGroups.reduce(
+    (last, group, index) => (group.type === 'message' && hasUserContent(group.message) ? index : last),
+    -1,
+  );
 
   return (
     <div className={styles.chatbot_body_wrapper} data-docked-overflow={isDockedOverflowing || undefined}>
@@ -280,6 +192,8 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
         className={clsx('asgard-chatbot-body', styles.chatbot_body)}
         style={chatbot?.body?.style}
         data-scrollable="true"
+        // Focusable, not tabbable: "jump to latest" hands the focus here, so the arrow keys scroll the thread.
+        tabIndex={-1}
       >
         <div ref={contentRef} className={styles.chatbot_body__content} style={contentStyles}>
           {messageGroups.map((group, index) => {
@@ -324,14 +238,17 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
               <ConversationMessageRenderer
                 key={group.message.messageId || `${group.message.type}-${index}-${group.message.time.getTime()}`}
                 message={group.message}
+                isInLatestTurn={index > lastUserIndex}
               />
             );
           })}
         </div>
-        {/* Scroll sentinel — kept outside the padded/gapped content so it adds no trailing space
-            (video/audio templates scrollIntoView it to reach the bottom). */}
+        {/* End-of-content marker for hosts (`messageBoxBottomRef`); outside the padded content so it adds no space. */}
         <div ref={messageBoxBottomRef} />
+        {/* Extends the scroll range for a pinned message (F-042). Takes no layout space, so the content keeps its size. */}
+        <div ref={floorRef} className={styles.chatbot_body__floor} aria-hidden />
       </div>
+      {showJumpToLatest && <JumpToLatestButton isReplying={isRunning} onClick={jumpToLatest} />}
       {/* Subagent (F-012) + Task (F-010) live-state panels, docked in a fixed strip *outside* the scroll
           box above — between the thread and the composer, pinned above the seam, exactly where both
           features' AC place them. BUG-003: they used to sit at the tail of the scroll flow, so every

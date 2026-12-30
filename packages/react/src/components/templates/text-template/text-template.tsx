@@ -9,6 +9,7 @@ import { BotMessageText } from './bot-message-text';
 import { useAsgardContext } from '../../../context';
 import { isQuestionResolved } from '../question-template/is-question-resolved';
 import { UserMessageText } from './user-message-text';
+import { hasUserContent } from '../../../utils/has-user-content';
 
 interface TextTemplateProps {
   message: ConversationMessage;
@@ -21,8 +22,11 @@ export function TextTemplate(props: TextTemplateProps): ReactNode {
   const { botMessage } = theme;
   const { messages } = useAsgardContext();
 
-  const messageText = (message as ConversationBotMessage)?.message?.text || '';
   const isBot = message.type === 'bot';
+  // One component draws the reply while it streams and after it completes, so completion updates the same
+  // elements instead of mounting new ones (BUG-015).
+  const isStreaming = isBot && message.isTyping;
+  const messageText = (isStreaming ? message.typingText : (message as ConversationBotMessage)?.message?.text) || '';
 
   const rootStyle = theme?.template?.TextMessageTemplate?.style;
 
@@ -39,6 +43,8 @@ export function TextTemplate(props: TextTemplateProps): ReactNode {
   if (message.type === 'error') return null;
 
   if (message.type === 'user') {
+    if (!hasUserContent(message)) return null;
+
     return (
       <TemplateBox
         className="asgard-text-template asgard-text-template--user"
@@ -52,8 +58,9 @@ export function TextTemplate(props: TextTemplateProps): ReactNode {
     );
   }
 
-  // At this point, message is either 'bot' or 'tool-call' type
-  const botConversationMessage = message.type === 'bot' ? message : undefined;
+  // At this point, message is either 'bot' or 'tool-call' type. A streaming reply has no quick replies,
+  // references or actions yet.
+  const botConversationMessage = isBot && !isStreaming ? message : undefined;
 
   // Check if this is an empty message (no text but may have references or quick replies)
   const hasText = messageText.trim() !== '';
@@ -99,6 +106,7 @@ export function TextTemplate(props: TextTemplateProps): ReactNode {
         {isBot ? (
           <BotMessageText
             className={classes['text--bot-default']}
+            streaming={isStreaming}
             // F-041: same rule as the question card — once a user message follows, the moment has passed.
             answered={isQuestionResolved(Array.from(messages?.values() ?? []), message.messageId)}
           >

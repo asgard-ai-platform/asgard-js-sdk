@@ -267,6 +267,13 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
     return;
   }
 
+  // F-043 — a turn of two replies with a gap between them, so the finished first one can be watched mid-run.
+  if (customChannelId.startsWith('feedback-visibility-demo')) {
+    await handleFeedbackVisibilityMock(res, payload, customChannelId);
+
+    return;
+  }
+
   if (customChannelId === 'run-indicator-demo') {
     await handleRunIndicatorMock(res, payload);
 
@@ -330,6 +337,13 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
   // that a clear must leave alone and a delete must empty.
   if (customChannelId.startsWith('clear-channel-')) {
     await handleClearChannelMock(res, payload, customChannelId);
+
+    return;
+  }
+
+  // F-042 / BUG-017 — the thread-scroll channels, and BUG-020 — the empty-message ones.
+  if (isThreadScrollChannel(customChannelId)) {
+    await handleThreadScrollSse(req, res, payload, customChannelId);
 
     return;
   }
@@ -1313,6 +1327,58 @@ async function handleMessageFeedbackSseMock(
   res.end();
 }
 
+async function handleFeedbackVisibilityMock(
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  suspendRequests.delete(customChannelId);
+
+  const header: CommonHeader = {
+    requestId: randomUUID(),
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+  };
+  const replyTo = payload.customMessageId ?? '';
+  const isStopped = (): boolean => Boolean(suspendRequests.get(customChannelId)?.suspended);
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+  });
+  writeEvent(res, { ...header, eventType: 'asgard.run.init', fact: { ...emptyFact(), runInit: {} } });
+
+  for (const reply of [
+    '我確認一下運費規定，查完馬上回覆你。',
+    '保固期內來回運費由我們負擔；過保後，寄來的運費由你負擔。',
+  ]) {
+    if (isStopped()) break;
+
+    const messageId = randomUUID();
+    let text = '';
+
+    await sleep(800);
+    writeEvent(res, messageFrame(header, 'asgard.message.start', messageId, replyTo, '', TEXT_TEMPLATE('')));
+
+    for (const chunk of chunkText(reply, 3)) {
+      if (isStopped()) break;
+
+      await sleep(120);
+      text += chunk;
+      writeEvent(res, messageFrame(header, 'asgard.message.delta', messageId, replyTo, chunk, null));
+    }
+
+    writeEvent(res, messageFrame(header, 'asgard.message.complete', messageId, replyTo, text, TEXT_TEMPLATE(text)));
+    // The run stays open for a while after each reply — that is when a finished reply must not show its bar.
+    await sleep(1500);
+  }
+
+  writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+  res.end();
+}
+
 let feedbackSeq = 100;
 
 /**
@@ -2054,6 +2120,12 @@ async function handleMockTranscriptRejoin(req: IncomingMessage, res: ServerRespo
     return;
   }
 
+  if (isThreadScrollChannel(customChannelId)) {
+    await handleThreadScrollRejoin(req, res, customChannelId);
+
+    return;
+  }
+
   const header: CommonHeader = {
     requestId: randomUUID(),
     namespace: NAMESPACE,
@@ -2177,23 +2249,60 @@ async function handleMockTranscriptRejoin(req: IncomingMessage, res: ServerRespo
     return;
   }
 
+  const feedbackFrame = (targetMessageId: string, verdict: 'GOOD' | 'BAD', text?: string): object => ({
+    ...header,
+    eventType: 'asgard.message.feedback',
+    fact: {
+      ...emptyFact(),
+      messageFeedback: {
+        messageId: `fb-${targetMessageId}-${verdict}`,
+        targetMessageId,
+        verdict,
+        ...(text ? { text } : {}),
+      },
+    },
+  });
+
+  // F-043 — the scenario of the ticket: a rated turn, an unrated turn of two replies, and the latest turn of two
+  // replies. Ratings given on the page are replayed after it, so a reload shows them.
+  if (customChannelId.startsWith('feedback-visibility-demo')) {
+    const replay = [
+      userFrame('u-fv-1', '保固期多長？', 'c-fv-1'),
+      botComplete('a-fv-1', '主機保固兩年，配件保固六個月，都從購買日起算。'),
+      feedbackFrame('a-fv-1', 'GOOD'),
+      userFrame('u-fv-2', '沒有發票還能保固嗎？', 'c-fv-2'),
+      botComplete('a-fv-2-1', '我先查一下保固條款。'),
+      botComplete('a-fv-2-2', '可以。用產品序號查得到購買紀錄就能保固；查不到時，從出廠日起算。'),
+      userFrame('u-fv-3', '送修要多久？', 'c-fv-3'),
+      botComplete('a-fv-3-1', '我查一下目前的維修時程。'),
+      botComplete('a-fv-3-2', '一般七個工作天。需要換主機板時大約十四個工作天，會先通知你。'),
+      ...(acceptedFeedback.get(customChannelId) ?? []).map(entry =>
+        feedbackFrame(entry.targetMessageId, entry.verdict, entry.text),
+      ),
+    ];
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+
+    for (const [index, event] of replay.entries()) {
+      await sleep(60);
+      writeCursorEvent(res, event, `seq:${index + 1}`);
+    }
+
+    await sleep(40);
+    writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+    res.end();
+
+    return;
+  }
+
   // F-033 / UC-058 — a transcript that already carries ratings. The first reply was rated twice (GOOD,
   // then BAD) so the replay demonstrates latest-wins; the second is unrated; the third is the one the
   // feedback endpoint refuses (see `handleMockMessageFeedback`). Prefix match so both shells replay it.
   if (customChannelId.startsWith('message-feedback-demo')) {
-    const feedbackFrame = (targetMessageId: string, verdict: 'GOOD' | 'BAD', text?: string): object => ({
-      ...header,
-      eventType: 'asgard.message.feedback',
-      fact: {
-        ...emptyFact(),
-        messageFeedback: {
-          messageId: `fb-${targetMessageId}-${verdict}`,
-          targetMessageId,
-          verdict,
-          ...(text ? { text } : {}),
-        },
-      },
-    });
     const replay: { event: object; id: string }[] = [
       { event: userFrame('u-fb-1', '上週營收如何？', 'c-fb-1'), id: 'seq:1' },
       {
@@ -2482,6 +2591,23 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
     return;
   }
 
+  if (isThreadScrollChannel(customChannelId) && threadScrollChannel(customChannelId).history.length > 0) {
+    const { running } = threadScrollChannel(customChannelId);
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        data: {
+          title: isEmptyMessageChannel(customChannelId) ? '空訊息' : '對話捲動',
+          runState: running ? 'RUNNING' : 'IDLE',
+          launchedSandboxes: [],
+        },
+      }),
+    );
+
+    return;
+  }
+
   // F-021 AC4 — the Nudge empty-state channel: no live sandbox until nudged, then one appears (so the
   // built-in aside starts on the empty state + Nudge button, and the dropdown refills after the wake).
   if (customChannelId === 'file-explorer-empty-demo') {
@@ -2508,6 +2634,13 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
   if (customChannelId === 'question-template-rejoin-demo') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ data: { title: '技術選型（重新進房）', runState: 'IDLE' } }));
+
+    return;
+  }
+
+  if (customChannelId.startsWith('feedback-visibility-demo')) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ data: { title: '保固諮詢（重新進房）', runState: 'IDLE' } }));
 
     return;
   }
@@ -3809,4 +3942,343 @@ export async function handleSandboxDownloadFs(req: IncomingMessage, res: ServerR
   }
 
   res.end();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// F-042 / BUG-017 — where the thread scrolls (/thread-scroll). `thread-scroll-new-*` starts empty and
+// `thread-scroll-existing-*` starts with three turns, ending on a canvas. A run belongs to the channel, not to the
+// connection that started it, so leaving, reloading and coming back all work while the agent is replying. As on the
+// real backend, starts and deltas reach only the connections that are open; the history keeps the completes.
+// The `empty-message-*` channels (BUG-020, /empty-user-message) run on the same mock with their own history.
+// ---------------------------------------------------------------------------------------------------
+
+interface ThreadScrollChannel {
+  history: object[];
+  running: boolean;
+  viewers: Set<ServerResponse>;
+}
+
+const threadScrollChannels = new Map<string, ThreadScrollChannel>();
+
+const THREAD_SCROLL_QUESTIONS: MockQuestion[] = [
+  ...QUESTION_CARD,
+  {
+    question: '每週可以投入多少時間？',
+    header: '投入時間',
+    multiSelect: false,
+    options: [
+      { label: '兩小時以內', description: '只做最必要的部分。' },
+      { label: '半天', description: '可以同時推進一到兩個項目。' },
+      { label: '一天以上', description: '照完整計畫進行。' },
+    ],
+  },
+];
+
+const THREAD_SCROLL_PROSE = Array.from(
+  { length: 14 },
+  (_, i) =>
+    `${i + 1}. 開始之前，先把現況整理清楚：有哪些資料、誰在使用、多久更新一次。` +
+    '這一步看起來很慢，但是可以避免後面重做。整理完之後，再決定要先處理哪一個部分。',
+).join('\n\n');
+
+const THREAD_SCROLL_TABLE = [
+  '下面是一次畫出來的長表格：',
+  '',
+  '| 批次 | 開始 | 結果 |',
+  '| --- | --- | --- |',
+  ...Array.from({ length: 40 }, (_, i) => `| ${i + 1} | ${String(i % 24).padStart(2, '0')}:00 | 完成 |`),
+].join('\n');
+
+function isThreadScrollChannel(customChannelId: string): boolean {
+  return customChannelId.startsWith('thread-scroll-') || isEmptyMessageChannel(customChannelId);
+}
+
+function isEmptyMessageChannel(customChannelId: string): boolean {
+  return customChannelId.startsWith('empty-message-');
+}
+
+function threadScrollEvent(customChannelId: string, eventType: string, fact: object): object {
+  return { ...threadScrollHeader(customChannelId), eventType, fact: { ...emptyFact(), ...fact } };
+}
+
+function threadScrollHeader(customChannelId: string): CommonHeader {
+  return {
+    requestId: 'thread-scroll-run',
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+  };
+}
+
+function threadScrollUser(
+  customChannelId: string,
+  text: string,
+  customMessageId: string,
+  blobs: MockMessageBlob[] = [],
+): object {
+  return threadScrollEvent(customChannelId, 'asgard.message.user', {
+    messageUser: { messageId: randomUUID(), text, customMessageId, blobIds: blobs.map(blob => blob.blobId), blobs },
+  });
+}
+
+function threadScrollText(customChannelId: string, text: string, messageId: string = randomUUID()): object {
+  return messageFrame(
+    threadScrollHeader(customChannelId),
+    'asgard.message.complete',
+    messageId,
+    '',
+    text,
+    TEXT_TEMPLATE(text),
+  );
+}
+
+function threadScrollQuestions(customChannelId: string, questions: MockQuestion[]): object {
+  const plain = questionPlainText(questions);
+
+  return messageFrame(threadScrollHeader(customChannelId), 'asgard.message.complete', randomUUID(), '', plain, {
+    type: 'QUESTION',
+    text: plain,
+    questions,
+  });
+}
+
+function threadScrollCanvas(
+  customChannelId: string,
+  phase: 'Start' | 'Delta' | 'Complete',
+  messageId: string,
+  text: string,
+): object {
+  return threadScrollEvent(customChannelId, `asgard.message.canvas.${phase.toLowerCase()}`, {
+    [`messageCanvas${phase}`]: {
+      message: {
+        messageId,
+        replyToCustomMessageId: '',
+        payload: null,
+        isDebug: false,
+        idx: null,
+        text,
+        template: phase === 'Complete' ? { type: 'CANVAS', title: CANVAS_TITLE, canvas: { html: text } } : null,
+      },
+    },
+  });
+}
+
+/** BUG-020 — what each `empty-message-<conversation>-*` channel holds before anything is sent to it. */
+function emptyMessageHistory(id: string): object[] {
+  const conversation = id.replace('empty-message-', '');
+
+  if (conversation.startsWith('opened-')) {
+    return [
+      threadScrollUser(id, '', 'seed-1'),
+      threadScrollText(id, '嗨，我是訂單助手。想先看哪一段時間的訂單？'),
+      threadScrollUser(id, '上週的。', 'seed-2'),
+      threadScrollText(id, '上週共有 128 筆訂單，其中 6 筆還沒出貨。'),
+    ];
+  }
+
+  if (conversation.startsWith('attachment-')) {
+    return [
+      threadScrollUser(id, '', 'seed-1', [
+        { blobId: 'blob-orders', fileType: 'DOCUMENT', fileName: 'orders.csv', size: 20480, mime: 'text/csv' },
+      ]),
+      // Whitespace only, which counts as empty too.
+      threadScrollUser(id, ' \n ', 'seed-2'),
+      threadScrollText(id, '收到 orders.csv，裡面有 128 筆訂單。'),
+    ];
+  }
+
+  if (conversation.startsWith('question-')) {
+    return [
+      threadScrollUser(id, '幫我決定資料要放哪裡。', 'seed-1'),
+      threadScrollQuestions(id, QUESTION_CARD_SINGLE),
+      threadScrollUser(id, '', 'seed-2'),
+    ];
+  }
+
+  if (conversation.startsWith('needs-input-')) {
+    return [
+      threadScrollUser(id, '查上個月的營收。', 'seed-1'),
+      threadScrollText(id, NEEDS_INPUT_DEFAULT_REPLY),
+      threadScrollUser(id, '', 'seed-2'),
+    ];
+  }
+
+  if (conversation.startsWith('feedback-')) {
+    return [
+      threadScrollUser(id, '保固期多長？', 'seed-1'),
+      threadScrollText(id, '主機保固兩年，配件保固六個月，都從購買日起算。'),
+      threadScrollUser(id, '送修要多久？', 'seed-2'),
+      threadScrollText(id, '一般七個工作天。需要換主機板時大約十四個工作天，會先通知你。'),
+      threadScrollUser(id, '', 'seed-3'),
+    ];
+  }
+
+  return [];
+}
+
+function threadScrollChannel(customChannelId: string): ThreadScrollChannel {
+  const existing = threadScrollChannels.get(customChannelId);
+  if (existing) return existing;
+
+  const id = customChannelId;
+  const seeded = id.startsWith('thread-scroll-existing-');
+  const created: ThreadScrollChannel = {
+    running: false,
+    viewers: new Set(),
+    history: seeded
+      ? [
+          threadScrollUser(id, '我想整理公司的訂單資料，先問我幾個問題。', 'seed-1'),
+          threadScrollQuestions(id, THREAD_SCROLL_QUESTIONS),
+          threadScrollUser(id, '資料儲存：PostgreSQL；首版範圍：背景任務；投入時間：半天', 'seed-2'),
+          threadScrollText(id, MARKDOWN_STREAM_TEXT),
+          threadScrollText(id, THREAD_SCROLL_TABLE),
+          threadScrollUser(id, '把流程畫出來。', 'seed-3'),
+          threadScrollCanvas(id, 'Complete', randomUUID(), CANVAS_FRAGMENT),
+          threadScrollText(id, '這就是目前的流程，最後一行在這裡。'),
+        ]
+      : emptyMessageHistory(id),
+  };
+  threadScrollChannels.set(id, created);
+
+  return created;
+}
+
+function openThreadScrollStream(req: IncomingMessage, res: ServerResponse): void {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  req.socket.once('close', () => threadScrollChannels.forEach(channel => channel.viewers.delete(res)));
+}
+
+async function handleThreadScrollRejoin(
+  req: IncomingMessage,
+  res: ServerResponse,
+  customChannelId: string,
+): Promise<void> {
+  const channel = threadScrollChannel(customChannelId);
+  const write = (event: object, i: number): void => void res.write(`id: ${i + 1}\ndata: ${JSON.stringify(event)}\n\n`);
+
+  openThreadScrollStream(req, res);
+
+  if (channel.running) {
+    channel.history.forEach(write);
+    channel.viewers.add(res);
+
+    return;
+  }
+
+  // In two parts, like the traces in BUG-017: the card collapses and most of the height arrives in the second one.
+  channel.history.slice(0, 2).forEach(write);
+  await sleep(120);
+  channel.history.slice(2).forEach((event, i) => write(event, i + 2));
+  writeEvent(res, threadScrollEvent(customChannelId, 'asgard.run.init', { runInit: {} }));
+  writeEvent(res, threadScrollEvent(customChannelId, 'asgard.run.done', { runDone: {} }));
+  res.end();
+}
+
+async function handleThreadScrollSse(
+  req: IncomingMessage,
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  const id = customChannelId;
+  const channel = threadScrollChannel(id);
+  const header = threadScrollHeader(id);
+  const text = (payload.text ?? '').trim();
+  const live = (event: object): void => channel.viewers.forEach(viewer => writeEvent(viewer, event));
+  const store = (event: object): void => {
+    channel.history.push(event);
+    live(event);
+  };
+
+  const say = async (reply: string, stepMs = 12): Promise<void> => {
+    const messageId = randomUUID();
+
+    live(messageFrame(header, 'asgard.message.start', messageId, '', '', TEXT_TEMPLATE('')));
+    for (const chunk of chunkText(reply)) {
+      await sleep(stepMs);
+      live(messageFrame(header, 'asgard.message.delta', messageId, '', chunk, null));
+    }
+
+    await sleep(60);
+    store(threadScrollText(id, reply, messageId));
+  };
+
+  const think = async (): Promise<void> => {
+    const messageId = randomUUID();
+
+    live(thinkingFrame(header, 'asgard.message.thinking.start', messageId, '', ''));
+    for (const chunk of THINKING_CHUNKS) {
+      await sleep(60);
+      live(thinkingFrame(header, 'asgard.message.thinking.delta', messageId, '', chunk));
+    }
+
+    store(thinkingFrame(header, 'asgard.message.thinking.complete', messageId, '', THINKING_CHUNKS.join('')));
+  };
+
+  const useTools = async (count: number, offset = 0): Promise<void> => {
+    for (let i = offset; i < offset + count; i++) {
+      const call = { toolsetName: '', toolName: 'Read', parameter: { file_path: `/work/report-${i + 1}.md` } };
+
+      live(toolStartFrame(header, `scroll-${channel.history.length}`, i, call));
+      await sleep(120);
+      store(toolCompleteFrame(header, `scroll-${channel.history.length}`, i, call, { ok: true }));
+      await sleep(60);
+    }
+  };
+
+  openThreadScrollStream(req, res);
+  channel.viewers.add(res);
+  channel.running = true;
+
+  // The empty-message channels keep a message without text as well, as the real backend does.
+  if (!isOpeningTurn(payload) || isEmptyMessageChannel(id)) {
+    channel.history.push(threadScrollUser(id, text, payload.customMessageId ?? ''));
+  }
+
+  live(threadScrollEvent(id, 'asgard.run.init', { runInit: {} }));
+  await sleep(200);
+
+  if (isOpeningTurn(payload)) {
+    store(threadScrollText(id, id.includes('-tall-welcome') ? THREAD_SCROLL_PROSE : '嗨，按上面的按鈕送出訊息。'));
+  } else if (text.includes('謝謝')) {
+    await say('不客氣！');
+  } else if (text.includes('先說明') || text.includes('一題')) {
+    await say(THREAD_SCROLL_PROSE);
+    await sleep(200);
+    store(threadScrollQuestions(id, text.includes('一題') ? QUESTION_CARD_SINGLE : THREAD_SCROLL_QUESTIONS));
+    await sleep(300);
+    await say('選好之後按送出，我就開始安排。');
+  } else if (text.includes('問我')) {
+    store(threadScrollQuestions(id, THREAD_SCROLL_QUESTIONS));
+    await sleep(300);
+    await say('選好之後按送出，我就開始安排。');
+  } else if (text.includes('畫')) {
+    const messageId = randomUUID();
+
+    if (text.includes('先寫')) await say(THREAD_SCROLL_PROSE);
+
+    live(threadScrollCanvas(id, 'Start', messageId, ''));
+    for (let i = 0; i < CANVAS_FRAGMENT.length; i += 40) {
+      await sleep(20);
+      live(threadScrollCanvas(id, 'Delta', messageId, CANVAS_FRAGMENT.slice(i, i + 40)));
+    }
+
+    store(threadScrollCanvas(id, 'Complete', messageId, CANVAS_FRAGMENT));
+    await sleep(200);
+    await say(THREAD_SCROLL_PROSE);
+  } else if (text.includes('步驟')) {
+    await think();
+    await useTools(4);
+    await say(THREAD_SCROLL_PROSE);
+    await useTools(4, 4);
+    await say(MARKDOWN_STREAM_TEXT);
+  } else {
+    await say(`${MARKDOWN_STREAM_TEXT}\n\n${THREAD_SCROLL_PROSE}`);
+  }
+
+  await sleep(60);
+  live(threadScrollEvent(id, 'asgard.run.done', { runDone: {} }));
+  channel.running = false;
+  channel.viewers.forEach(viewer => viewer.end());
+  channel.viewers.clear();
 }
