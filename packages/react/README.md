@@ -1933,7 +1933,7 @@ const AgentHub = () => {
 };
 ```
 
-<a id="stopping-generation"></a>
+<a id="where-the-thread-scrolls"></a>
 <br/>
 
 ### Where the thread scrolls
@@ -1954,6 +1954,9 @@ Only messages sent through this chat count as sent: the composer, a quick reply,
 
 There is no option to follow every reply. You do not have to scroll the thread yourself on entering a conversation, and
 a delayed `scrollToBottom()` after mount can undo the pin of a message that was sent in the meantime.
+
+<a id="stopping-generation"></a>
+<br/>
 
 ### Stopping generation
 

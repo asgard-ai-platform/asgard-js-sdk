@@ -53,10 +53,23 @@ interface PinnedMessage extends SentMessage {
 
 type ScrollState = 'following' | 'pinned' | 'free';
 
+/** Whether a scroll box inside a message still has room in that direction: then it takes the wheel, not the thread. */
+function scrollsInside(view: HTMLElement, target: EventTarget | null, down: boolean): boolean {
+  for (let element = target; element instanceof Element && element !== view; element = element.parentElement) {
+    const room = down ? element.scrollHeight - element.clientHeight - element.scrollTop : element.scrollTop;
+
+    if (room >= 1 && /auto|scroll/.test(getComputedStyle(element).overflowY)) return true;
+  }
+
+  return false;
+}
+
 export class ThreadScroller {
   private state: ScrollState = 'following';
   private away = false;
   private pinned: PinnedMessage | null = null;
+  // The last input was a sideways wheel, which may still move the view a little (see `onScroll`).
+  private drifting = false;
   private animation: { frame: number; target: () => number } | null = null;
   // As of the last layout or scroll that this class has seen.
   private lastTop: number;
@@ -120,9 +133,9 @@ export class ThreadScroller {
   }
 
   /** "Jump to latest": go to the end, wherever it is by the time the scroll gets there, and follow. */
-  jumpToLatest(): void {
+  jumpToLatest(behavior: ScrollBehavior = 'smooth'): void {
     this.setFollowing(true);
-    this.scrollTo(() => this.endTop());
+    this.scrollTo(() => this.endTop(), behavior);
   }
 
   setFollowing(following: boolean): void {
@@ -200,10 +213,10 @@ export class ThreadScroller {
   }
 
   /** `target` is measured again in each frame, because content above or at the end can still change. */
-  private scrollTo(target: () => number): void {
+  private scrollTo(target: () => number, behavior: ScrollBehavior = 'smooth'): void {
     this.cancelAnimation();
 
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (behavior !== 'smooth' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       this.setTop(target());
       this.updateAway();
 
@@ -343,8 +356,10 @@ export class ThreadScroller {
       // A height that `onLayout` has not seen yet: content that shrank, or a view that got taller, pulls the view up.
       if (this.contentHeight() !== this.lastHeight || view.clientHeight !== this.lastViewHeight) return;
 
+      const isDrift = this.drifting && this.state === 'following' && this.endTop() - top <= END_THRESHOLD;
+
       // Also covers what no other listener sees: the scrollbar, and the wheel over a canvas (its iframe gets it).
-      this.lookBack();
+      if (!isDrift) this.lookBack();
     } else if (moved > 1 && this.animation === null) {
       this.lookAhead();
       if (this.hasOutgrownView() && this.endTop() - top <= END_THRESHOLD) this.setFollowing(true);
@@ -364,26 +379,48 @@ export class ThreadScroller {
     view.addEventListener(
       'wheel',
       event => {
-        // Ctrl + wheel is a pinch zoom.
-        if (event.ctrlKey || event.deltaY === 0) return;
+        // Ctrl + wheel is a pinch zoom. A sideways swipe on a trackpad always drifts a little up or down.
+        if (event.ctrlKey) return;
 
-        if (event.deltaY < 0) this.lookBack();
-        else this.lookAhead();
+        this.drifting = Math.abs(event.deltaY) <= Math.abs(event.deltaX);
+        if (this.drifting) return;
+
+        const down = event.deltaY > 0;
+        if (scrollsInside(view, event.target, down)) return;
+
+        if (down) this.lookAhead();
+        else this.lookBack();
       },
       passive,
     );
 
+    // Also a mouse on the scrollbar.
+    view.addEventListener('pointerdown', () => (this.drifting = false), passive);
+
+    let start = { x: 0, y: 0 };
     let touchY = 0;
-    view.addEventListener('touchstart', event => (touchY = event.touches[0].clientY), passive);
+    view.addEventListener(
+      'touchstart',
+      event => {
+        const { clientX, clientY } = event.touches[0];
+        start = { x: clientX, y: clientY };
+        touchY = clientY;
+      },
+      passive,
+    );
     view.addEventListener(
       'touchmove',
       event => {
-        const { clientY } = event.touches[0];
+        const { clientX, clientY } = event.touches[0];
         // A finger that moves down brings earlier content into view.
-        if (clientY > touchY) this.lookBack();
-        else if (clientY < touchY) this.lookAhead();
-
+        const moved = clientY - touchY;
         touchY = clientY;
+
+        const sideways = Math.abs(clientX - start.x) > Math.abs(clientY - start.y);
+        if (moved === 0 || sideways || scrollsInside(view, event.target, moved < 0)) return;
+
+        if (moved > 0) this.lookBack();
+        else this.lookAhead();
       },
       passive,
     );
@@ -391,6 +428,8 @@ export class ThreadScroller {
     view.addEventListener(
       'keydown',
       event => {
+        this.drifting = false;
+
         if (event.target instanceof HTMLElement && event.target.closest('input, textarea, [contenteditable]')) return;
 
         if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) this.lookBack();

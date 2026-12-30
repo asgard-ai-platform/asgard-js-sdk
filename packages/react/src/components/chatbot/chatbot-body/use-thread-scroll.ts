@@ -36,8 +36,15 @@ export interface UseThreadScrollReturn {
 
 /** Binds {@link ThreadScroller} to the conversation: which message was just sent, and what counts as history. */
 export function useThreadScroll(): UseThreadScrollReturn {
-  const { messages, runStatus, scrollContainerRef, userSendRef, isFollowingLatest, setFollowingLatest } =
-    useAsgardContext();
+  const {
+    messages,
+    runStatus,
+    scrollContainerRef,
+    userSendRef,
+    jumpToLatestRef,
+    isFollowingLatest,
+    setFollowingLatest,
+  } = useAsgardContext();
   const contentRef = useRef<HTMLDivElement>(null);
   const floorRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<ThreadScroller | null>(null);
@@ -56,12 +63,17 @@ export function useThreadScroll(): UseThreadScrollReturn {
       { onFollowingChange: setFollowingLatest, onAwayChange: setShowJumpToLatest },
     );
     scrollerRef.current = scroller;
+    jumpToLatestRef.current = (behavior): void => scroller.jumpToLatest(behavior);
 
     return (): void => {
       scroller.destroy();
       scrollerRef.current = null;
+      jumpToLatestRef.current = null;
+      // The context can outlive the thread (`authState` goes through `loading`). The next thread enters the
+      // conversation anew, so it must not take over where this one stood.
+      setFollowingLatest(true);
     };
-  }, [scrollContainerRef, setFollowingLatest]);
+  }, [scrollContainerRef, jumpToLatestRef, setFollowingLatest]);
 
   // The context setters are public, so a host (or "show more") can change this from outside.
   useLayoutEffect(() => {
@@ -86,8 +98,8 @@ export function useThreadScroll(): UseThreadScrollReturn {
 
     if (isReceivingNew(runStatus.kind, list)) scroller.endHistory();
 
-    if (userSendRef.current && list[list.length - 1].type === 'user') {
-      userSendRef.current = false;
+    if (userSendRef.current !== null && list[list.length - 1].type === 'user') {
+      userSendRef.current = null;
 
       // One message can be several elements (images above the text): everything after the previous last one.
       const first = (previousLast?.isConnected && previousLast.nextElementSibling) || content.lastElementChild;

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { createRef } from 'react';
+import { createRef, ReactElement, Ref } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Chatbot, ChatbotRef } from '../chatbot';
+import { Chatbot, ChatbotProps, ChatbotRef } from '../chatbot';
 import { ThreadScroller } from './thread-scroller';
 
 /**
@@ -39,6 +39,7 @@ function push(...frames: Frame[]): Promise<void> {
 
 const pin = vi.spyOn(ThreadScroller.prototype, 'pin');
 const endHistory = vi.spyOn(ThreadScroller.prototype, 'endHistory');
+const jumpToLatest = vi.spyOn(ThreadScroller.prototype, 'jumpToLatest');
 
 beforeEach(() => {
   runState = null;
@@ -74,19 +75,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
   pin.mockClear();
   endHistory.mockClear();
+  jumpToLatest.mockClear();
 });
 
-async function mount(): Promise<ChatbotRef> {
-  const ref = createRef<ChatbotRef>();
-
-  render(
+function chatbot(props: Partial<ChatbotProps> & { ref: Ref<ChatbotRef> }): ReactElement {
+  return (
     <Chatbot
-      ref={ref}
       title="demo"
       config={{ botProviderEndpoint: 'https://example.com/ns/n/bot-provider/b' }}
       customChannelId="ch-1"
-    />,
+      {...props}
+    />
   );
+}
+
+async function mount(props: Partial<ChatbotProps> = {}): Promise<ChatbotRef> {
+  const ref = createRef<ChatbotRef>();
+
+  render(chatbot({ ref, ...props }));
   await waitFor(() => expect(requests).toHaveLength(1));
 
   return ref.current as ChatbotRef;
@@ -135,6 +141,47 @@ describe('which message is pinned', () => {
 
     expect(screen.queryByText('too early')).toBeNull();
     expect(pin).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a host does', () => {
+  it('a message sent from `onMessageSent` is pinned like any other', async () => {
+    const onMessageSent = vi.fn();
+    const ref = await mount({ onMessageSent });
+    await push(reply('welcome'), DONE);
+    onMessageSent.mockImplementationOnce(() => void ref.serviceContext?.sendMessage?.({ text: 'queued question' }));
+
+    await send(ref, 'first question');
+    await push(reply('answer'), DONE);
+
+    expect(pin).toHaveBeenCalledTimes(2);
+    expect(pin.mock.calls[1][0].last.textContent).toContain('queued question');
+  });
+
+  it('`scrollToBottom` is the same as "jump to latest", with the behavior it was given', async () => {
+    const ref = await mount();
+    await push(reply('welcome'), DONE);
+    await send(ref, 'first question');
+
+    act(() => ref.serviceContext?.scrollToBottom?.('instant'));
+    expect(jumpToLatest).toHaveBeenLastCalledWith('instant');
+
+    act(() => ref.serviceContext?.scrollToBottom?.());
+    expect(jumpToLatest).toHaveBeenLastCalledWith('smooth');
+  });
+
+  it('switching `authState` away and back enters the conversation again: following', async () => {
+    const ref = createRef<ChatbotRef>();
+    const { rerender } = render(chatbot({ ref }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await push(reply('welcome', { type: 'TEXT', text: 'welcome' }), DONE);
+    act(() => ref.current?.serviceContext?.setFollowingLatest?.(false));
+    expect(ref.current?.serviceContext?.isFollowingLatest).toBe(false);
+
+    rerender(chatbot({ ref, authState: 'loading' }));
+    rerender(chatbot({ ref, authState: 'authenticated' }));
+
+    expect(ref.current?.serviceContext?.isFollowingLatest).toBe(true);
   });
 });
 

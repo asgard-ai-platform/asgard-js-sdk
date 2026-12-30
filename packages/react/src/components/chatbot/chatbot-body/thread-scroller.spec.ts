@@ -378,6 +378,59 @@ describe('following after "jump to latest"', () => {
     expect(onFollowingChange).toHaveBeenLastCalledWith(false);
   });
 
+  it('keeps following when the wheel or a finger moves sideways, with a little drift upwards', async () => {
+    const { reply } = await jump();
+    const touch = (type: string, clientX: number, clientY: number): void => {
+      view.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientX, clientY }] }));
+    };
+
+    view.dispatchEvent(new WheelEvent('wheel', { deltaX: 40, deltaY: -3 }));
+    // The browser applies the drift too.
+    scrollBy(-3);
+    touch('touchstart', 200, 300);
+    touch('touchmove', 160, 303);
+    await grow(reply, 2000);
+
+    expect(onFollowingChange).toHaveBeenLastCalledWith(true);
+    expect(scrollTop).toBe(end());
+  });
+
+  it('stops when a sideways wheel has drifted well away from the end, or something else moves the view next', async () => {
+    const sideways = (): void => void view.dispatchEvent(new WheelEvent('wheel', { deltaX: 40, deltaY: -30 }));
+    await jump();
+    sideways();
+    scrollBy(-30);
+    expect(onFollowingChange).toHaveBeenLastCalledWith(true);
+    sideways();
+    scrollBy(-30);
+    expect(onFollowingChange).toHaveBeenLastCalledWith(false);
+
+    scroller.jumpToLatest('instant');
+    sideways();
+    view.dispatchEvent(new Event('pointerdown'));
+    scrollBy(-20);
+    expect(onFollowingChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('keeps following while a scroll box inside a message takes the wheel, and stops once that box is at its top', async () => {
+    const { reply } = await jump();
+    const box = document.createElement('pre');
+    const code = document.createElement('code');
+    box.style.overflowY = 'auto';
+    Object.defineProperties(box, { clientHeight: { value: 200 }, scrollHeight: { value: 800 } });
+    box.scrollTop = 300;
+    box.append(code);
+    reply.append(box);
+    const wheelUp = (): void => void code.dispatchEvent(new WheelEvent('wheel', { deltaY: -10, bubbles: true }));
+
+    wheelUp();
+    expect(onFollowingChange).toHaveBeenLastCalledWith(true);
+
+    box.scrollTop = 0;
+    wheelUp();
+    expect(onFollowingChange).toHaveBeenLastCalledWith(false);
+  });
+
   it.each([
     ['a block that expands', { 'aria-expanded': 'false' }, false],
     ['a tool step', { 'data-thread-toggle': '' }, false],
@@ -401,6 +454,20 @@ describe('following after "jump to latest"', () => {
     document.dispatchEvent(new Event('selectionchange'));
 
     expect(onFollowingChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('goes up to the end of a short reply, at once if asked, and still follows', async () => {
+    const { reply } = await sendSecond();
+    await grow(reply, 60);
+    expect(scrollTop).toBeGreaterThan(end());
+
+    scroller.jumpToLatest('instant');
+    expect(scrollTop).toBe(end());
+    view.dispatchEvent(new Event('scroll'));
+
+    await grow(reply, 900);
+    expect(scrollTop).toBe(end());
+    expect(onFollowingChange).toHaveBeenLastCalledWith(true);
   });
 
   it('ends with the next send', async () => {
