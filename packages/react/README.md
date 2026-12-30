@@ -160,6 +160,42 @@ By default, image upload accepts `image/jpeg`, `image/jpg`, `image/png`, `image/
 
 Both props **override** their respective default list entirely (they do not merge) and only take effect when the matching `enableUpload` / `enableDocumentUpload` flag is on. The provided values drive both the file picker `accept` attribute and validation. For documents, supplying the prop also switches validation to MIME-only matching (the extension fallback no longer applies). Passing an empty array is treated the same as omitting the prop.
 
+<a id="upload-failures"></a>
+
+#### Handling Upload Failures
+
+When an upload from the built-in composer fails, the attachment changes to its error style and `onSseError` receives the error, once per failed file. The exception is a 2xx response without a `blobId`: the attachment also changes to its error style, but `onSseError` is not called. The SDK shows no reason text, so tell the user yourself. A file that fails the type, size, or count check is not reported here.
+
+A non-2xx response arrives as an `HttpError` with `status`, `statusText`, and `body`. For an upload, `body` is the raw response text. For an SSE request, it is an object when the response is JSON. Handle both forms:
+
+```typescript
+import { isHttpError } from '@asgard-js/core';
+
+function getReasonCode(error: unknown): number | undefined {
+  if (!isHttpError(error)) return undefined; // for example, a network failure
+
+  try {
+    const body = typeof error.body === 'string' ? JSON.parse(error.body) : error.body;
+
+    return body?.reason_code;
+  } catch {
+    return undefined; // the body is not JSON
+  }
+}
+
+<Chatbot
+  // ...
+  enableUpload
+  onSseError={error => {
+    if (isHttpError(error) && error.status === 403 && getReasonCode(error) === 4024) {
+      showSeatNotAssigned();
+    }
+  }}
+/>;
+```
+
+If your own code calls `client.uploadFile()`, for example from a custom footer, the same error rejects that promise and does not reach `onSseError`.
+
 <a id="conversation-export"></a>
 <br/>
 
@@ -358,7 +394,7 @@ config: {
 - **authState?**: `AuthState` - Authentication state for dynamic API key management. Available states: `'loading'`, `'needApiKey'`, `'authenticated'`, `'error'`, `'invalidApiKey'`, `'subscriptionExpired'`, `'botNotFound'`
 - **onApiKeySubmit?**: `(apiKey: string) => Promise<void>` - Callback function when user submits API key for authentication
 - **onAuthError?**: `(error: { isAuthError: boolean; isBotProviderError: boolean; errorDetail?: unknown }) => void` - **Deprecated — use `onSseError`.** This never fires for the first-party `AsgardServiceClient`: core has never constructed that error shape, so a real 401 / 403 arrives as a plain `HTTP 403: Forbidden` and reaches `onSseError` only. It still fires for a custom `IAsgardServiceClient` that throws the shape itself, which is why it is kept rather than removed; scheduled for removal in the next major.
-- **onSseError?**: `(error: unknown) => void` - Callback fired when the SSE connection encounters an error.
+- **onSseError?**: `(error: unknown) => void` - Callback fired when the SSE connection encounters an error, or when an attachment upload from the built-in composer fails. See [Handling Upload Failures](#upload-failures).
 - **toolCallConsent?**: `'builtin' | 'off'` - Whether the SDK mounts its own tool-call consent modal. `'builtin'` (default) mounts it; `'off'` mounts nothing so the consumer can render its own consent UI from `useToolCallConsentQueue()`. See [Tool Call Consent → Building your own consent UI](#tool-call-consent).
 - **onToolCallConsentReply?**: `(answers: ToolCallConsentAnswer[]) => void` - Fired once per tool-call consent reply the backend has accepted, with the answers that were sent. See [Tool Call Consent → Observing the answers](#tool-call-consent).
 - **onErrorClick?**: `(message: ConversationErrorMessage) => void` - Callback fired when the user clicks on an error message bubble. Useful for retry or diagnostic flows.

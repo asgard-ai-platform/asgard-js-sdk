@@ -65,6 +65,7 @@ export function ChatComposer({
     inputPlaceholder,
     client,
     customChannelId,
+    onSseError,
     allowedImageMimeTypes,
     allowedDocumentMimeTypes,
     programmaticScrollToBottom,
@@ -96,6 +97,7 @@ export function ChatComposer({
     allowedDocumentMimeTypes,
     client,
     customChannelId,
+    onUploadError: onSseError,
   });
 
   const {

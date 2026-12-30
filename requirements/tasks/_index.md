@@ -158,3 +158,5 @@ None — awaiting task selection.
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
 | `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
+| `BUILD-106`  | Report a Failed Attachment Upload to the Host               | S        | done   | [BUILD-106-upload-error-to-host.md](./BUILD-106-upload-error-to-host.md)                                 |
+| `REVIEW-106` | Review: Report a Failed Attachment Upload to the Host       | —        | done   | [REVIEW-106-upload-error-to-host.md](./REVIEW-106-upload-error-to-host.md)                               |

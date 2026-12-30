@@ -26,6 +26,7 @@ function makeClient(): AsgardServiceClient {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('AsgardServiceClient.channelMetadata (F-015)', () => {
@@ -601,5 +602,61 @@ describe('AsgardServiceClient sandbox fs mutations (F-021 Cycle 2)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(fakeResponse(500, 'boom')));
 
     await expect(makeClient().sandboxFsMkdir('sbx-1', '/x')).rejects.toThrow();
+  });
+});
+
+describe('AsgardServiceClient.uploadFile (sdk-pm#164)', () => {
+  const file = new File(['x'], 'x.txt', { type: 'text/plain' });
+
+  it.each([4024, 1001])('R1: a 403 rejects with an HttpError whose body carries reason_code %i', async reasonCode => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        statusText: 'Forbidden',
+        text: async () => JSON.stringify({ reason_code: reasonCode, success: false }),
+      }),
+    );
+
+    const error = await makeClient()
+      .uploadFile(file, 'ch-1')
+      .catch((e: unknown) => e);
+
+    if (!isHttpError(error)) throw new Error('expected an HttpError');
+
+    expect(error.status).toBe(403);
+    expect(error.statusText).toBe('Forbidden');
+    expect(JSON.parse(String(error.body)).reason_code).toBe(reasonCode);
+  });
+
+  it('R1: an unreadable error body still rejects with the status', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 502,
+        statusText: 'Bad Gateway',
+        text: async () => {
+          throw new Error('stream closed');
+        },
+      }),
+    );
+
+    const error = await makeClient()
+      .uploadFile(file, 'ch-1')
+      .catch((e: unknown) => e);
+
+    expect(isHttpError(error) && error.status).toBe(502);
+    expect(isHttpError(error) && error.body).toBeUndefined();
+  });
+
+  it('R5: a 2xx resolves with the parsed body, unchanged', async () => {
+    const body = { isSuccess: true, data: [{ blobId: 'b1' }], error: null, errorCode: null };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(fakeResponse(200, body)));
+
+    await expect(makeClient().uploadFile(file, 'ch-1')).resolves.toEqual(body);
   });
 });

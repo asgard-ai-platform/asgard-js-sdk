@@ -1,0 +1,48 @@
+.controls {
+  width: 400px;
+  flex-shrink: 0;
+  padding: 24px;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+  h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    color: #1a1a2e;
+  }
+
+  pre {
+    margin: 0 0 8px;
+    padding: 12px;
+    border-radius: 8px;
+    background: #f5f5f5;
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: #333;
+  cursor: pointer;
+
+  + h3 {
+    margin-top: 24px;
+  }
+}
+
+.chatbotContainer {
+  flex: 1;
+
+  > div {
+    width: 100%;
+    max-width: 420px;
+    height: 600px;
+  }
+}

@@ -130,6 +130,8 @@ export interface AsgardServiceContextValue {
    * Read the shared state with `useSandboxWake()`.
    */
   wakeSandbox?: UseChannelReturn['wakeSandbox'];
+  /** The consumer's `onSseError`, so the composer can report a failed upload (sdk-pm#164). */
+  onSseError?: (error: unknown) => void;
   pendingConsent: ToolCallConsentEventData | null;
   botTypingPlaceholder?: string;
   inputPlaceholder?: string;
@@ -237,7 +239,11 @@ export interface AsgardServiceContextProviderProps {
    * behaviour is unchanged by this deprecation. Scheduled for removal in the next major (#459 §2).
    */
   onAuthError?: (error: { isAuthError: boolean; isBotProviderError: boolean; errorDetail?: unknown }) => void;
-  /** Callback fired when SSE connection encounters an error */
+  /**
+   * The one error exit: SSE failures, and since sdk-pm#164 a failed attachment upload from the built-in
+   * composer, once per file. An HTTP failure arrives as `HttpError`. Its `body` is a parsed object for an
+   * SSE request but the raw response text for the other calls, uploads included.
+   */
   onSseError?: (error: unknown) => void;
   /** Fired once per consent reply the backend has accepted — see `UseChannelProps.onToolCallConsentReply`. */
   onToolCallConsentReply?: UseChannelProps['onToolCallConsentReply'];
@@ -504,6 +510,7 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
       sendMessageFeedback,
       nudge: wrappedNudge,
       wakeSandbox: wrappedWakeSandbox,
+      onSseError,
       pendingConsent: conversation?.pendingConsent ?? null,
       botTypingPlaceholder,
       inputPlaceholder,
@@ -550,6 +557,7 @@ export function AsgardServiceContextProvider(props: AsgardServiceContextProvider
       sendMessageFeedback,
       wrappedNudge,
       wrappedWakeSandbox,
+      onSseError,
       botTypingPlaceholder,
       inputPlaceholder,
       enableUpload,
