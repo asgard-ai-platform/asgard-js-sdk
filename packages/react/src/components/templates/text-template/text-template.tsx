@@ -9,6 +9,7 @@ import { BotMessageText } from './bot-message-text';
 import { useAsgardContext } from '../../../context';
 import { isQuestionResolved } from '../question-template/is-question-resolved';
 import { UserMessageText } from './user-message-text';
+import { hasUserContent } from '../../../utils/has-user-content';
 
 interface TextTemplateProps {
   message: ConversationMessage;
@@ -42,6 +43,8 @@ export function TextTemplate(props: TextTemplateProps): ReactNode {
   if (message.type === 'error') return null;
 
   if (message.type === 'user') {
+    if (!hasUserContent(message)) return null;
+
     return (
       <TemplateBox
         className="asgard-text-template asgard-text-template--user"

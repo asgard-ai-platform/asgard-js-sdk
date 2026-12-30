@@ -1,4 +1,5 @@
 import { ConversationMessage } from '@asgard-js/core';
+import { hasUserContent } from './has-user-content';
 
 interface ExportOptions {
   customChannelId?: string;
@@ -13,7 +14,9 @@ export function exportConversationToMarkdown(
 
   // Map insertion order IS conversation order. Sorting by `time` was never reliable: on a GET rejoin the
   // whole history is stamped within the same millisecond (#422).
-  const sortedMessages = Array.from(messages.values());
+  const sortedMessages = Array.from(messages.values()).filter(
+    message => message.type !== 'user' || hasUserContent(message),
+  );
 
   const exportTime = new Date().toLocaleString('zh-TW', {
     year: 'numeric',

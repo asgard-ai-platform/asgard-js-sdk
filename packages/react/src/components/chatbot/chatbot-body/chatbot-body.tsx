@@ -29,6 +29,7 @@ import { SubagentList } from '../subagent-list';
 import { TaskList } from '../task-list';
 import { JumpToLatestButton } from './jump-to-latest-button';
 import { useThreadScroll } from './use-thread-scroll';
+import { hasUserContent } from '../../../utils/has-user-content';
 
 // Helper type for grouped messages
 type MessageGroup =
@@ -180,7 +181,7 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
   const messageGroups = groupMessages(Array.from(messages?.values() ?? []));
   // F-043 — everything after the user's last message is the latest turn, however many replies it has.
   const lastUserIndex = messageGroups.reduce(
-    (last, group, index) => (group.type === 'message' && group.message.type === 'user' ? index : last),
+    (last, group, index) => (group.type === 'message' && hasUserContent(group.message) ? index : last),
     -1,
   );
 

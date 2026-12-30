@@ -57,4 +57,8 @@ describe('TextTemplate message chrome', () => {
     expect(html).toContain('asgard-text-template--user');
     expect(html).not.toContain('asgard-time');
   });
+
+  it.each(['', ' \n '])('draws nothing for a user message without text and attachments (BUG-020): %j', text => {
+    expect(renderToStaticMarkup(<TextTemplate message={{ ...userMessage, text, blobIds: [] }} />)).toBe('');
+  });
 });

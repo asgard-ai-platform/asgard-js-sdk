@@ -147,6 +147,13 @@ describe('F-043 — which feedback bars are shown', () => {
     expect(visibilities()).toEqual(['shown', 'on-hover', 'on-hover', 'on-hover', 'on-hover']);
   });
 
+  it('does not start a new turn at an empty user message, which a sandbox wake leaves in the transcript (BUG-020)', () => {
+    const wake: ConversationMessage = { type: 'user', messageId: 'wake', text: '', blobIds: [], time: new Date(0) };
+    render(<Thread messages={[...THREE_TURNS, wake]} />);
+
+    expect(visibilities()).toEqual(['shown', 'on-hover', 'on-hover', 'shown', 'shown']);
+  });
+
   it('R8: keeps the bar shown while its dialog is open, also when a run starts, and lets go on cancel', () => {
     const { rerender } = render(<Thread messages={THREE_TURNS} />);
 

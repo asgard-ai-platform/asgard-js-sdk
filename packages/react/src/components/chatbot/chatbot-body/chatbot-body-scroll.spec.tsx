@@ -15,10 +15,8 @@ type Frame = Record<string, unknown>;
 const frame = (eventType: string, fact: Frame = {}): Frame => ({ eventType, requestId: 'r', fact });
 const reply = (messageId: string, template: Frame = { type: 'TEXT', text: messageId }): Frame =>
   frame('asgard.message.complete', { messageComplete: { message: { messageId, text: messageId, template } } });
-const userTurn = (messageId: string): Frame =>
-  frame('asgard.message.user', {
-    messageUser: { messageId, text: messageId, customMessageId: messageId, blobIds: [] },
-  });
+const userTurn = (messageId: string, text = messageId): Frame =>
+  frame('asgard.message.user', { messageUser: { messageId, text, customMessageId: messageId, blobIds: [] } });
 const DELTA = frame('asgard.message.delta', { messageDelta: { message: { messageId: 'live', text: 'working' } } });
 const DONE = frame('asgard.run.done', { runDone: {} });
 
@@ -141,6 +139,43 @@ describe('which message is pinned', () => {
 
     expect(screen.queryByText('too early')).toBeNull();
     expect(pin).not.toHaveBeenCalled();
+  });
+});
+
+describe('an empty message (BUG-020)', () => {
+  it('that the host sends moves nothing, and the first message with content still counts as the first', async () => {
+    const chatbot = await mount();
+    await push(DONE);
+
+    await send(chatbot, '');
+    await push(reply('opening'), DONE);
+    expect(pin).not.toHaveBeenCalled();
+
+    await send(chatbot, 'first question');
+    expect(pin).toHaveBeenCalledTimes(1);
+    expect(pin.mock.calls[0][0].first.textContent).toContain('first question');
+    expect(pin.mock.calls[0][1]).toBe(true);
+  });
+
+  it('is not drawn and leaves no element, but stays in `messages` and reaches `renderMessageContent`', async () => {
+    runState = 'IDLE';
+    const seen = new Set<string>();
+    const ref = createRef<ChatbotRef>();
+    const renderMessageContent: ChatbotProps['renderMessageContent'] = ({ message, renderDefaultContent }) => {
+      seen.add(message.messageId);
+
+      return renderDefaultContent();
+    };
+
+    render(chatbot({ ref, renderMessageContent }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+
+    await push(userTurn('empty', ''), reply('opening'), userTurn('q1'), reply('answer'), DONE);
+
+    expect(document.querySelectorAll('.asgard-text-template--user')).toHaveLength(1);
+    expect(screen.getByText('q1').closest('.asgard-chatbot-body > *')?.childElementCount).toBe(3);
+    expect(ref.current?.serviceContext?.messages?.has('empty')).toBe(true);
+    expect(seen).toContain('empty');
   });
 });
 

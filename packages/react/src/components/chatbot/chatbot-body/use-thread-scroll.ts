@@ -1,6 +1,7 @@
 import { RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ConversationMessage, RunKind } from '@asgard-js/core';
 import { useAsgardContext } from '../../../context/asgard-service-context';
+import { hasUserContent } from '../../../utils/has-user-content';
 import { ThreadScroller } from './thread-scroller';
 
 /** Only a run that is happening now leaves a message unfinished; the history holds finished ones. */
@@ -98,14 +99,19 @@ export function useThreadScroll(): UseThreadScrollReturn {
 
     if (isReceivingNew(runStatus.kind, list)) scroller.endHistory();
 
-    if (userSendRef.current !== null && list[list.length - 1].type === 'user') {
+    const newest = list[list.length - 1];
+
+    if (userSendRef.current !== null && newest.type === 'user') {
       userSendRef.current = null;
+
+      // Nothing on screen to pin (BUG-020).
+      if (!hasUserContent(newest)) return;
 
       // One message can be several elements (images above the text): everything after the previous last one.
       const first = (previousLast?.isConnected && previousLast.nextElementSibling) || content.lastElementChild;
       const last = content.lastElementChild;
 
-      if (first && last) scroller.pin({ first, last }, list.filter(message => message.type === 'user').length === 1);
+      if (first && last) scroller.pin({ first, last }, list.filter(hasUserContent).length === 1);
     }
   }, [messages, runStatus.kind, userSendRef]);
 

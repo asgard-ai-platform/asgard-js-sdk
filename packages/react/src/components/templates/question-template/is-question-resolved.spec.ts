@@ -54,6 +54,15 @@ describe('isQuestionResolved', () => {
     expect(isQuestionResolved(messages, 'card3')).toBe(false);
   });
 
+  it('BUG-020: an empty user message after the card does not resolve it, one with only an attachment does', () => {
+    const wake = { ...user('wake'), text: ' ' } as ConversationMessage;
+    const attachment = { ...user('file'), text: '', blobIds: ['b1'] } as ConversationMessage;
+
+    expect(isQuestionResolved([bot('card'), wake], 'card')).toBe(false);
+    expect(isQuestionResolved([bot('card'), wake, user('u1')], 'card')).toBe(true);
+    expect(isQuestionResolved([bot('card'), attachment], 'card')).toBe(true);
+  });
+
   it('R11: an unknown id is treated as unresolved rather than throwing', () => {
     expect(isQuestionResolved([user('u1')], 'missing')).toBe(false);
   });
