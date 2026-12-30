@@ -25,6 +25,8 @@ import styles from './conversation-message-renderer.module.scss';
 
 interface ConversationMessageRendererProps {
   message: ConversationMessage;
+  /** Passed on to the feedback bar; see `MessageFeedbackBarProps`. */
+  isInLatestTurn?: boolean;
 }
 
 const ContainerMessageContext = createContext<ConversationMessage | null>(null);
@@ -62,7 +64,7 @@ function isStreamingReply(message: ConversationMessage): boolean {
 }
 
 export function ConversationMessageRenderer(props: ConversationMessageRendererProps): ReactNode {
-  const { message } = props;
+  const { message, isInLatestTurn } = props;
   const { renderMessageContent, enableFeedback } = useAsgardTemplateContext();
 
   const renderDefaultContent = useCallback((): ReactNode => {
@@ -164,7 +166,7 @@ export function ConversationMessageRenderer(props: ConversationMessageRendererPr
     return (
       <div className={styles.rated_message}>
         {content}
-        {isRatable && <MessageFeedbackBar message={message} />}
+        {isRatable && <MessageFeedbackBar message={message} isInLatestTurn={isInLatestTurn} />}
       </div>
     );
   }

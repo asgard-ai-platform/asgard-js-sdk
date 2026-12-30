@@ -267,6 +267,13 @@ export async function handleMockSse(req: IncomingMessage, res: ServerResponse): 
     return;
   }
 
+  // F-043 — a turn of two replies with a gap between them, so the finished first one can be watched mid-run.
+  if (customChannelId.startsWith('feedback-visibility-demo')) {
+    await handleFeedbackVisibilityMock(res, payload, customChannelId);
+
+    return;
+  }
+
   if (customChannelId === 'run-indicator-demo') {
     await handleRunIndicatorMock(res, payload);
 
@@ -1320,6 +1327,58 @@ async function handleMessageFeedbackSseMock(
   res.end();
 }
 
+async function handleFeedbackVisibilityMock(
+  res: ServerResponse,
+  payload: ParsedPayload,
+  customChannelId: string,
+): Promise<void> {
+  suspendRequests.delete(customChannelId);
+
+  const header: CommonHeader = {
+    requestId: randomUUID(),
+    namespace: NAMESPACE,
+    botProviderName: BOT_PROVIDER_NAME,
+    customChannelId,
+  };
+  const replyTo = payload.customMessageId ?? '';
+  const isStopped = (): boolean => Boolean(suspendRequests.get(customChannelId)?.suspended);
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+  });
+  writeEvent(res, { ...header, eventType: 'asgard.run.init', fact: { ...emptyFact(), runInit: {} } });
+
+  for (const reply of [
+    '我確認一下運費規定，查完馬上回覆你。',
+    '保固期內來回運費由我們負擔；過保後，寄來的運費由你負擔。',
+  ]) {
+    if (isStopped()) break;
+
+    const messageId = randomUUID();
+    let text = '';
+
+    await sleep(800);
+    writeEvent(res, messageFrame(header, 'asgard.message.start', messageId, replyTo, '', TEXT_TEMPLATE('')));
+
+    for (const chunk of chunkText(reply, 3)) {
+      if (isStopped()) break;
+
+      await sleep(120);
+      text += chunk;
+      writeEvent(res, messageFrame(header, 'asgard.message.delta', messageId, replyTo, chunk, null));
+    }
+
+    writeEvent(res, messageFrame(header, 'asgard.message.complete', messageId, replyTo, text, TEXT_TEMPLATE(text)));
+    // The run stays open for a while after each reply — that is when a finished reply must not show its bar.
+    await sleep(1500);
+  }
+
+  writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+  res.end();
+}
+
 let feedbackSeq = 100;
 
 /**
@@ -2190,23 +2249,60 @@ async function handleMockTranscriptRejoin(req: IncomingMessage, res: ServerRespo
     return;
   }
 
+  const feedbackFrame = (targetMessageId: string, verdict: 'GOOD' | 'BAD', text?: string): object => ({
+    ...header,
+    eventType: 'asgard.message.feedback',
+    fact: {
+      ...emptyFact(),
+      messageFeedback: {
+        messageId: `fb-${targetMessageId}-${verdict}`,
+        targetMessageId,
+        verdict,
+        ...(text ? { text } : {}),
+      },
+    },
+  });
+
+  // F-043 — the scenario of the ticket: a rated turn, an unrated turn of two replies, and the latest turn of two
+  // replies. Ratings given on the page are replayed after it, so a reload shows them.
+  if (customChannelId.startsWith('feedback-visibility-demo')) {
+    const replay = [
+      userFrame('u-fv-1', '保固期多長？', 'c-fv-1'),
+      botComplete('a-fv-1', '主機保固兩年，配件保固六個月，都從購買日起算。'),
+      feedbackFrame('a-fv-1', 'GOOD'),
+      userFrame('u-fv-2', '沒有發票還能保固嗎？', 'c-fv-2'),
+      botComplete('a-fv-2-1', '我先查一下保固條款。'),
+      botComplete('a-fv-2-2', '可以。用產品序號查得到購買紀錄就能保固；查不到時，從出廠日起算。'),
+      userFrame('u-fv-3', '送修要多久？', 'c-fv-3'),
+      botComplete('a-fv-3-1', '我查一下目前的維修時程。'),
+      botComplete('a-fv-3-2', '一般七個工作天。需要換主機板時大約十四個工作天，會先通知你。'),
+      ...(acceptedFeedback.get(customChannelId) ?? []).map(entry =>
+        feedbackFrame(entry.targetMessageId, entry.verdict, entry.text),
+      ),
+    ];
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+
+    for (const [index, event] of replay.entries()) {
+      await sleep(60);
+      writeCursorEvent(res, event, `seq:${index + 1}`);
+    }
+
+    await sleep(40);
+    writeEvent(res, { ...header, eventType: 'asgard.run.done', fact: { ...emptyFact(), runDone: {} } });
+    res.end();
+
+    return;
+  }
+
   // F-033 / UC-058 — a transcript that already carries ratings. The first reply was rated twice (GOOD,
   // then BAD) so the replay demonstrates latest-wins; the second is unrated; the third is the one the
   // feedback endpoint refuses (see `handleMockMessageFeedback`). Prefix match so both shells replay it.
   if (customChannelId.startsWith('message-feedback-demo')) {
-    const feedbackFrame = (targetMessageId: string, verdict: 'GOOD' | 'BAD', text?: string): object => ({
-      ...header,
-      eventType: 'asgard.message.feedback',
-      fact: {
-        ...emptyFact(),
-        messageFeedback: {
-          messageId: `fb-${targetMessageId}-${verdict}`,
-          targetMessageId,
-          verdict,
-          ...(text ? { text } : {}),
-        },
-      },
-    });
     const replay: { event: object; id: string }[] = [
       { event: userFrame('u-fb-1', '上週營收如何？', 'c-fb-1'), id: 'seq:1' },
       {
@@ -2534,6 +2630,13 @@ export async function handleMockChannelMetadata(req: IncomingMessage, res: Serve
   if (customChannelId === 'question-template-rejoin-demo') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ data: { title: '技術選型（重新進房）', runState: 'IDLE' } }));
+
+    return;
+  }
+
+  if (customChannelId.startsWith('feedback-visibility-demo')) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ data: { title: '保固諮詢（重新進房）', runState: 'IDLE' } }));
 
     return;
   }

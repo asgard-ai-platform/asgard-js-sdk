@@ -79,6 +79,7 @@ import { StopGenerationRoute } from './routes/stop-generation';
 import { AllFeaturesRoute } from './routes/all-features';
 import { AllFeaturesWideRoute } from './routes/all-features-wide';
 import { MessageFeedbackRoute } from './routes/message-feedback';
+import { FeedbackVisibilityRoute } from './routes/feedback-visibility';
 
 export function App(): React.ReactElement {
   return (
@@ -90,6 +91,7 @@ export function App(): React.ReactElement {
         <Route path="/attachment-rejoin" element={<AttachmentRejoinRoute />} />
         <Route path="/canvas-card" element={<CanvasCardRoute />} />
         <Route path="/message-feedback" element={<MessageFeedbackRoute />} />
+        <Route path="/feedback-visibility" element={<FeedbackVisibilityRoute />} />
         <Route path="/data-insight-style" element={<DataInsightStyle />} />
         <Route path="/features" element={<Features />} />
         <Route path="/theme" element={<Theme />} />

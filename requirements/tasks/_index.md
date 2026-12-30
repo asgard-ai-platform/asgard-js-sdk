@@ -162,3 +162,5 @@ None — awaiting task selection.
 | `REVIEW-105` | Review: Keep a Bot Reply Mounted Until It Completes         | —        | done   | [REVIEW-105-message-complete-flicker.md](./REVIEW-105-message-complete-flicker.md)                       |
 | `BUILD-114`  | Pin the sent message and follow on request                  | L        | done   | [BUILD-114-pin-sent-message.md](./BUILD-114-pin-sent-message.md)                                         |
 | `REVIEW-114` | Review: pin the sent message and follow on request          | —        | done   | [REVIEW-114-pin-sent-message.md](./REVIEW-114-pin-sent-message.md)                                       |
+| `BUILD-116`  | Show Older Replies' Feedback Bar Only on Hover              | M        | done   | [BUILD-116-feedback-bar-on-hover.md](./BUILD-116-feedback-bar-on-hover.md)                               |
+| `REVIEW-116` | Review: Show Older Replies' Feedback Bar Only on Hover      | —        | done   | [REVIEW-116-feedback-bar-on-hover.md](./REVIEW-116-feedback-bar-on-hover.md)                             |

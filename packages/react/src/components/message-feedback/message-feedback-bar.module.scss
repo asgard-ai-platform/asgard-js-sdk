@@ -4,6 +4,27 @@
   display: flex;
   align-items: center;
   gap: 4px;
+
+  // F-043 — `visibility` also takes the buttons out of the Tab order; `opacity` keeps them in it. This state sets
+  // both, so a reply that goes from here to `on-hover` during a replay has nothing to fade out from.
+  &[data-visibility='hidden'] {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  // A device without hover has no way to reveal the bar, so there it stays shown.
+  @media (hover: hover) {
+    &[data-visibility='on-hover'] {
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    // The direct parent holds one reply and its bar, so hovering it reveals this bar only.
+    :hover > &[data-visibility='on-hover'],
+    &[data-visibility='on-hover']:focus-within {
+      opacity: 1;
+    }
+  }
 }
 
 .button {
