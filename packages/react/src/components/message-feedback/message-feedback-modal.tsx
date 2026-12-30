@@ -133,7 +133,11 @@ export function MessageFeedbackModal(props: MessageFeedbackModalProps): ReactNod
   const handleBackdropMouseDown = useCallback(
     (event: React.MouseEvent): void => {
       // The backdrop counts as "outside"; the card itself does not.
-      if (event.target === event.currentTarget && !submitting) onCancel();
+      if (event.target !== event.currentTarget) return;
+
+      // In flight the dialog stays open, and the default action would move the focus out of it.
+      if (submitting) event.preventDefault();
+      else onCancel();
     },
     [onCancel, submitting],
   );

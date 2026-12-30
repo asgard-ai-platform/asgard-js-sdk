@@ -307,6 +307,21 @@ describe('BUG-012 — keyboard focus stays in the dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('keeps focus when the backdrop is pressed in flight, so Escape still works after a failure', async () => {
+    const { settle } = mountWithPendingPost();
+
+    fireEvent.click(good());
+    fireEvent.click(submitButton());
+    await screen.findByRole('button', { name: 'Submitting…' });
+
+    // `fireEvent` returns false when the handler prevented the default, which is what would move the focus.
+    expect(fireEvent.mouseDown(dialog().parentElement as HTMLElement)).toBe(false);
+    // Inside the dialog the default has to stay: it is what puts the caret in the comment field.
+    expect(fireEvent.mouseDown(textarea())).toBe(true);
+
+    await act(async () => settle.reject(new Error('HTTP 404')));
+  });
+
   // Safari's own Tab skips checkboxes and buttons, so a trap that only acts on the last button never runs there.
   it('walks every control on Tab and Shift+Tab, wraps at both ends, and leaves no step to the browser', () => {
     mount();
