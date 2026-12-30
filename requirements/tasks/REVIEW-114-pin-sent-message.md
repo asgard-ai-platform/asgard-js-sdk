@@ -72,6 +72,15 @@ Environments:
 | R21 | Enter again while a run is in progress.                                                                | ✅ Starts at the end and follows (demo).                                                                                                         |
 | R22 | `lint:packages`, `typecheck`, `build:core`, `build:react`, tests, page errors.                         | ✅ Lint has 0 errors. Core 460 and react 928 tests pass. No page errors in Chrome and Firefox. WebKit: see Minor.                                |
 
+Code review of 2026-12-30, `/thread-scroll` at 375px and wide in Chrome, Firefox and WebKit. The same script on the earlier code passes 2 of 12 checks in WebKit; now it passes 12 of 12 in each browser. All four have a Vitest that fails on the earlier code.
+
+| R#  | Check                                                                    | Result                                                                                         |
+| --- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| R23 | Wheel sideways with 3px of drift; wheel up over a scroll box; then grow. | ✅ Still at the end after the content grew by 400px. A wheel up on the thread stops following. |
+| R24 | `scrollToBottom('smooth')` and `('instant')` after a short reply.        | ✅ Goes up to the content end and follows.                                                     |
+| R25 | `authState` to `loading` and back while pinned.                          | ✅ At the content end and following. Before, the thread was at the very top.                   |
+| R26 | Send from `onMessageSent`.                                               | ✅ The message top is at 24px.                                                                 |
+
 Also checked: hiding the thread, showing it again and scrolling it to `scrollHeight` 50ms later, as Odin does. A thread that follows keeps following, and a pinned message stays at 24px, in the three browsers.
 
 Not checked: the on-screen keyboard of a real iPhone or Android phone.
@@ -92,3 +101,4 @@ Note for measuring: when content above the view changes its height late, a sampl
 
 - 2026-12-29: REVIEW task created, paired with BUILD-114 (Status: `draft`).
 - 2026-12-29: §1 and §3 complete, no blockers (Status: `draft → done`).
+- 2026-12-30: R23–R26 checked after the code review, no blockers.

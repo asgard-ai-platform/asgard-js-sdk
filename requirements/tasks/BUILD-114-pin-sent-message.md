@@ -128,6 +128,13 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 - `R20` When the user looks back during or after the loading, the system shall not pull the view back. (BUG-017 AC4, AC5) → T3
 - `R21` When the user reloads while a run is in progress, the system shall start at the content end and follow the new content. (BUG-017 AC6) → T1
 
+**Code review 後補上（2026-12-30）**
+
+- `R23` While the thread follows, a sideways swipe on a trackpad or with a finger, and a wheel that a scroll box inside a message takes, shall not stop following. → T1
+- `R24` When the host calls `scrollToBottom()`, the system shall go to the content end and follow, also when the reply is short and the content end is above the current position. → T2
+- `R25` When the host switches `authState` to `loading` and back, the system shall show the content end and follow, as on entering a conversation. → T2
+- `R26` When the host sends a message from `onMessageSent`, the system shall pin it as in `R2`. → T2
+
 - `R22` (Smoke check) When the developer runs `npm run build:core && npm run build:react` and opens the new demo route (`npm run serve:react-demo -- -- --port 5100`), the system shall show `R1`–`R21` at 375px and in a wide shell with no page errors. → T7, T8
 
 ---
@@ -172,3 +179,4 @@ Files:
 - 2026-12-29: BUILD task created from https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/157 and https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/158 (Status: `draft`).
 - 2026-12-29: Plan approved, including the two behaviours the spec does not cover; implementation started (Status: `draft → in-progress`).
 - 2026-12-29: Implementation complete. Lint, typecheck, build and tests pass (core 460, react 928). R1–R21 measured frame by frame in Chrome, Firefox and WebKit, and checked in Sindri with the dev backend; results in REVIEW-114 (Status: `in-progress → done`).
+- 2026-12-30: A code review found four cases that the criteria did not cover, and a README anchor on the wrong section. Added R23–R26 and fixed them.
