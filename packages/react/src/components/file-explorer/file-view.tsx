@@ -28,6 +28,11 @@ export interface FileViewProps {
   /** Report editing / unsaved-changes state so the host can guard mid-edit panel yanks (F-021 AC10). */
   onDirtyChange?: (dirty: boolean) => void;
   /**
+   * Report whether unsaved text waits for the user to choose between it and an agent write, from the moment the
+   * write is noticed (BUG-010). Reports false on unmount.
+   */
+  onConflictChange?: (open: boolean) => void;
+  /**
    * Download the open file (≈ `GET fs/file`, saved under its own name). Absent → no download button at all, so a
    * consumer mounting this view on its own opts in rather than inheriting a dead control.
    */
@@ -62,8 +67,18 @@ function kindOf(ext: string): FileKind {
  */
 export function FileView(props: FileViewProps): ReactNode {
   const { locale = 'en-US' } = useAsgardTemplateContext();
-  const { sandboxName, file, readFile, onSaveFile, watchFile, onDirtyChange, onDownload, downloadDisabled, onBack } =
-    props;
+  const {
+    sandboxName,
+    file,
+    readFile,
+    onSaveFile,
+    watchFile,
+    onDirtyChange,
+    onConflictChange,
+    onDownload,
+    downloadDisabled,
+    onBack,
+  } = props;
   const ext = extOf(file.name);
   const kind = kindOf(ext);
   // Editing needs somewhere to save to. Without `onSaveFile` the debounced save below would clear the dirty
@@ -73,7 +88,7 @@ export function FileView(props: FileViewProps): ReactNode {
   const [chosenMode, setMode] = useState<'preview' | 'edit'>('preview');
   // A host can take `onSaveFile` away while the file is already open in source mode.
   const mode = canToggle ? chosenMode : 'preview';
-  const { content, error, dirty, conflict, edit, reload, keepMine } = useFileDraft({
+  const { content, error, dirty, conflict, held, edit, reload, keepMine } = useFileDraft({
     sourceId: sandboxName,
     path: file.path,
     readFile,
@@ -102,6 +117,12 @@ export function FileView(props: FileViewProps): ReactNode {
   useEffect(() => {
     return (): void => onDirtyChange?.(false);
   }, [onDirtyChange]);
+
+  useEffect(() => {
+    onConflictChange?.(held);
+
+    return (): void => onConflictChange?.(false);
+  }, [held, onConflictChange]);
 
   const body = useMemo((): ReactNode => {
     if (content === null && !error) {

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useFileExplorerController } from '../../hooks/use-file-explorer-controller';
 import { t } from '../../i18n';
 import { FileView } from './file-view';
 import { FsEntry } from './types';
@@ -97,6 +98,7 @@ class FakeServer {
 
 let server: FakeServer;
 let onDirtyChange: ReturnType<typeof vi.fn>;
+let onConflictChange: ReturnType<typeof vi.fn>;
 
 async function advance(ms: number): Promise<void> {
   await act(async () => {
@@ -113,6 +115,7 @@ function view(path = '/a.txt'): ReactElement {
       onSaveFile={server.saveFile}
       watchFile={server.watchFile}
       onDirtyChange={onDirtyChange}
+      onConflictChange={onConflictChange}
       onBack={() => undefined}
     />
   );
@@ -156,6 +159,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   server = new FakeServer();
   onDirtyChange = vi.fn();
+  onConflictChange = vi.fn();
 });
 
 afterEach(() => {
@@ -395,5 +399,84 @@ describe('the unsaved mark follows the text, not the last save', () => {
 
     expect(notice()).toBeNull();
     expect(editorText()).toBe('agent');
+  });
+});
+
+describe('leaving the viewer', () => {
+  it('saves what was typed just before (R13)', async () => {
+    const { unmount } = await openForEditing();
+    type('mine');
+    unmount();
+    await advance(AUTOSAVE_MS);
+
+    expect(server.saves).toEqual(['mine']);
+  });
+
+  it('saves it too while its own previous save is still being compared (R13)', async () => {
+    const { unmount } = await openForEditing();
+    type('one');
+    await advance(AUTOSAVE_MS);
+    const read = gate();
+    server.readGate = read.wait;
+    server.notify();
+    await advance(0);
+    type('one two');
+    unmount();
+    read.open();
+    await advance(AUTOSAVE_MS);
+
+    expect(server.files['/a.txt']).toBe('one two');
+  });
+
+  it('leaves the agent version alone when the question was not answered (R13)', async () => {
+    const { unmount } = await openConflict();
+    unmount();
+    await advance(AUTOSAVE_MS * 2);
+
+    expect(server.saves).toEqual([]);
+    expect(server.files['/a.txt']).toBe('agent');
+  });
+});
+
+describe('a card that arrives while unsaved text waits for an answer', () => {
+  it('is reported from the notification on, until the user has answered (R14)', async () => {
+    await openForEditing();
+    type('mine');
+    expect(onConflictChange).not.toHaveBeenCalledWith(true);
+
+    const read = gate();
+    server.readGate = read.wait;
+    await act(async () => server.agentWrites('agent'));
+    expect(onConflictChange).toHaveBeenLastCalledWith(true);
+
+    read.open();
+    await advance(0);
+    fireEvent.click(screen.getByText(LABEL.keepMine));
+    await advance(0);
+    expect(onConflictChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('is reported as over when the viewer goes away (R14)', async () => {
+    const { unmount } = await openConflict();
+    unmount();
+
+    expect(onConflictChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('does not open its file or its source, but a request by the user does (R14)', () => {
+    const { result } = renderHook(() => useFileExplorerController({ activeSourceId: 'sbx' }));
+    act(() => result.current.setConflictOpen(true));
+
+    act(() => result.current.requestFile('other', '/b.txt', { reveal: false }));
+    act(() => result.current.requestFolder('other', '/dir', { reveal: false }));
+    expect(result.current.requestedFile).toBeNull();
+    expect(result.current.activeSourceId).toBe('sbx');
+
+    act(() => result.current.requestFile('sbx', '/b.txt'));
+    expect(result.current.requestedFile?.absolutePath).toBe('/b.txt');
+
+    act(() => result.current.setConflictOpen(false));
+    act(() => result.current.requestFile('sbx', '/c.txt', { reveal: false }));
+    expect(result.current.requestedFile?.absolutePath).toBe('/c.txt');
   });
 });

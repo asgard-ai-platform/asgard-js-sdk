@@ -28,7 +28,7 @@ interface Draft {
   timer: ReturnType<typeof setTimeout> | null;
   saving: Set<Promise<void>>;
   save?: FsSaveFile;
-  /** The text was given up (manual reload, unmount): never save it again. */
+  /** The text was given up (manual reload): never save it again. */
   discarded: boolean;
 }
 
@@ -46,6 +46,8 @@ export interface FileDraft {
   error: string | null;
   dirty: boolean;
   conflict: FileConflict;
+  /** Unsaved text is waiting: for a comparison to finish, or for the user to choose. Leaving now can lose it. */
+  held: boolean;
   edit: (text: string) => void;
   /** Re-read from the source and give up any unsaved text. Also the "load the agent's version" answer. */
   reload: () => void;
@@ -78,14 +80,22 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [conflict, setConflict] = useState<FileConflict>('none');
+  const [held, setHeld] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const draftRef = useRef<Draft | null>(null);
 
-  // Declared before the load effect, so an unmount discards the draft before that effect's cleanup runs.
+  // Leaving the viewer is like opening another file: this draft is no longer the open one, and the cleanup of the
+  // load effect saves what is pending.
   useEffect(() => {
     return (): void => {
-      if (draftRef.current) discard(draftRef.current);
+      draftRef.current = null;
     };
+  }, []);
+
+  const hold = useCallback((draft: Draft, value: boolean): void => {
+    draft.held = value;
+
+    if (draftRef.current === draft) setHeld(value);
   }, []);
 
   const save = useCallback(async (draft: Draft): Promise<void> => {
@@ -130,7 +140,7 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
       if (draft.conflict) return;
 
       const check = ++draft.check;
-      draft.held = true;
+      hold(draft, true);
       cancelTimer(draft);
       // A save in flight may be half written, and its text is not `known` yet.
       await Promise.allSettled(draft.saving);
@@ -142,7 +152,7 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
       const isOpen = draftRef.current === draft;
 
       if (!draft.dirty) {
-        draft.held = false;
+        hold(draft, false);
 
         if (onSource === null) return;
 
@@ -155,7 +165,7 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
       }
 
       if (onSource !== null && onSource === draft.known) {
-        draft.held = false;
+        hold(draft, false);
 
         if (isOpen) scheduleSave(draft);
         else void save(draft);
@@ -169,7 +179,7 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
       draft.conflict = true;
       setConflict('open');
     },
-    [save, scheduleSave],
+    [save, scheduleSave, hold],
   );
 
   useEffect(() => {
@@ -192,6 +202,7 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
     setError(null);
     setDirty(false);
     setConflict('none');
+    setHeld(false);
 
     Promise.resolve(readFile ? readFile(sourceId, path) : '')
       .then(text => {
@@ -206,7 +217,7 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
       });
 
     return (): void => {
-      // Opening another file must not lose the last keystrokes of this one.
+      // Opening another file, or leaving the viewer, must not lose the last keystrokes of this one.
       if (draft.timer) void save(draft);
     };
   }, [sourceId, path, readFile, reloadKey, save]);
@@ -260,5 +271,5 @@ export function useFileDraft({ sourceId, path, readFile, saveFile, watchFile }: 
     );
   }, [readFile, save, compare]);
 
-  return { content, error, dirty, conflict, edit, reload, keepMine };
+  return { content, error, dirty, conflict, held: held && dirty, edit, reload, keepMine };
 }
