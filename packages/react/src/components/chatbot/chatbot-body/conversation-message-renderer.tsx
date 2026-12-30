@@ -1,7 +1,6 @@
-import { ReactNode, useCallback, useMemo } from 'react';
+import { ReactNode, createContext, useCallback, useContext } from 'react';
 import { ConversationMessage, MessageTemplateType } from '@asgard-js/core';
 import {
-  BotTypingBox,
   ButtonTemplate,
   CarouselTemplate,
   HintTemplate,
@@ -26,37 +25,47 @@ import styles from './conversation-message-renderer.module.scss';
 
 interface ConversationMessageRendererProps {
   message: ConversationMessage;
+  /** Passed on to the feedback bar; see `MessageFeedbackBarProps`. */
+  isInLatestTurn?: boolean;
+}
+
+const ContainerMessageContext = createContext<ConversationMessage | null>(null);
+
+// Wraps custom content in the SDK's chrome-free shell for its message type — the bot message layout, the
+// right-aligned user row, or the children as-is. The message comes from context, so this stays one component:
+// a component created per message update would remount the host's content on every streamed chunk (BUG-015).
+function MessageContainer({ children }: MessageContainerProps): ReactNode {
+  const message = useContext(ContainerMessageContext);
+
+  if (message?.type === 'bot') {
+    return (
+      <TemplateBox type="bot" direction="horizontal">
+        <TemplateBoxContent message={message}>{children}</TemplateBoxContent>
+      </TemplateBox>
+    );
+  }
+
+  // User message: right-aligned content only
+  if (message?.type === 'user') {
+    return (
+      <TemplateBox type="user" direction="horizontal">
+        {children}
+      </TemplateBox>
+    );
+  }
+
+  // Other types: return children directly
+  return children;
+}
+
+/** A bot reply that is still streaming and already has text to show. */
+function isStreamingReply(message: ConversationMessage): boolean {
+  return message.type === 'bot' && message.isTyping && Boolean(message.typingText?.trim());
 }
 
 export function ConversationMessageRenderer(props: ConversationMessageRendererProps): ReactNode {
-  const { message } = props;
+  const { message, isInLatestTurn } = props;
   const { renderMessageContent, enableFeedback } = useAsgardTemplateContext();
-
-  // Create MessageContainer component that wraps custom content in the SDK's chrome-free shell for this
-  // message type — the bot message layout, the right-aligned user row, or the children as-is.
-  const MessageContainer = useMemo(() => {
-    return function Container({ children }: MessageContainerProps): ReactNode {
-      if (message.type === 'bot') {
-        return (
-          <TemplateBox type="bot" direction="horizontal">
-            <TemplateBoxContent message={message}>{children}</TemplateBoxContent>
-          </TemplateBox>
-        );
-      }
-
-      // User message: right-aligned content only
-      if (message.type === 'user') {
-        return (
-          <TemplateBox type="user" direction="horizontal">
-            {children}
-          </TemplateBox>
-        );
-      }
-
-      // Other types: return children directly
-      return children;
-    };
-  }, [message]);
 
   const renderDefaultContent = useCallback((): ReactNode => {
     if (message.type === 'user') {
@@ -99,7 +108,7 @@ export function ConversationMessageRenderer(props: ConversationMessageRendererPr
     }
 
     if (message.isTyping) {
-      return <BotTypingBox isTyping={message.isTyping} typingText={message.typingText} />;
+      return <TextTemplate message={message} />;
     }
 
     switch (message.message.template?.type) {
@@ -137,20 +146,27 @@ export function ConversationMessageRenderer(props: ConversationMessageRendererPr
     }
   }, [message]);
 
-  const content = renderMessageContent
-    ? renderMessageContent({ message, renderDefaultContent, MessageContainer })
-    : renderDefaultContent();
+  const content = renderMessageContent ? (
+    <ContainerMessageContext.Provider value={message}>
+      {renderMessageContent({ message, renderDefaultContent, MessageContainer })}
+    </ContainerMessageContext.Provider>
+  ) : (
+    renderDefaultContent()
+  );
 
   // F-033 — the feedback bar is message-level chrome, mounted here *after* whatever rendered the
   // content, and not inside `renderDefaultContent()` / `TemplateBoxContent`. That is deliberate: a host
   // with a heavy `renderMessageContent` (Mimir's TABLE / CHART turns never call `renderDefaultContent`)
   // would otherwise never see it. The wrapper exists only when the feature is on, so hosts that leave it
-  // off keep the exact DOM they had.
-  if (enableFeedback && isRatableReply(message)) {
+  // off keep the exact DOM they had. A streaming reply gets the wrapper from its first text and the bar only
+  // on completion: adding the wrapper at completion would remount the whole reply (BUG-015).
+  const isRatable = isRatableReply(message);
+
+  if (enableFeedback && (isRatable || isStreamingReply(message))) {
     return (
       <div className={styles.rated_message}>
         {content}
-        <MessageFeedbackBar message={message} />
+        {isRatable && <MessageFeedbackBar message={message} isInLatestTurn={isInLatestTurn} />}
       </div>
     );
   }
