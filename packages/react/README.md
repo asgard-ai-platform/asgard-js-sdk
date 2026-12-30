@@ -164,7 +164,7 @@ Both props **override** their respective default list entirely (they do not merg
 
 #### Handling Upload Failures
 
-When an upload from the built-in composer fails, the attachment changes to its error style and `onSseError` receives the error, once per failed file. The SDK shows no reason text, so tell the user yourself. A file that fails the type, size, or count check is not reported here.
+When an upload from the built-in composer fails, the attachment changes to its error style and `onSseError` receives the error, once per failed file. The exception is a 2xx response without a `blobId`: the attachment also changes to its error style, but `onSseError` is not called. The SDK shows no reason text, so tell the user yourself. A file that fails the type, size, or count check is not reported here.
 
 A non-2xx response arrives as an `HttpError` with `status`, `statusText`, and `body`. For an upload, `body` is the raw response text. For an SSE request, it is an object when the response is JSON. Handle both forms:
 

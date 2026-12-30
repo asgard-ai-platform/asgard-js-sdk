@@ -103,3 +103,4 @@ Files:
 - 2026-12-29: BUILD task created from https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/164 (Status: `draft`).
 - 2026-12-29: The user approved the plan. Implementation started (Status: `draft → ready → in-progress`).
 - 2026-12-29: All R# verified; lint, typecheck, build and tests green (Status: `in-progress → done`).
+- 2026-12-30: After a code review, the README also states the known limit of a 2xx response without a `blobId`.
