@@ -471,7 +471,8 @@ function ToolCallItem({ item, locale }: ToolCallItemProps): ReactNode {
 
   return (
     <div className={styles.tool_call_item}>
-      <div className={styles.tool_call_item__header} onClick={handleToggle}>
+      {/* Expanding stops the thread from following (F-042), which it recognizes by this attribute. */}
+      <div className={styles.tool_call_item__header} onClick={handleToggle} data-thread-toggle>
         <div className={styles.tool_call_item__left}>
           {hasContent && (
             <ChevronRightIcon

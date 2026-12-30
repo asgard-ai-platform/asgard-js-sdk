@@ -31,6 +31,7 @@ import { OnChannelReady } from './routes/on-channel-ready';
 import { FooterEndActions } from './routes/footer-end-actions';
 import { RenderFooter } from './routes/render-footer';
 import { TextNewlines } from './routes/text-newlines';
+import { ThreadScroll } from './routes/thread-scroll';
 import { HistoryScrollBug } from './routes/history-scroll-bug';
 import { ChannelHomeDownload } from './routes/channel-home-download';
 import { UploadMimeConstraint } from './routes/upload-mime-constraint';
@@ -118,6 +119,7 @@ export function App(): React.ReactElement {
         <Route path="/footer-end-actions" element={<FooterEndActions />} />
         <Route path="/render-footer" element={<RenderFooter />} />
         <Route path="/text-newlines" element={<TextNewlines />} />
+        <Route path="/thread-scroll" element={<ThreadScroll />} />
         <Route path="/history-scroll-bug" element={<HistoryScrollBug />} />
         <Route path="/channel-home-download" element={<ChannelHomeDownload />} />
         <Route path="/upload-mime-constraint" element={<UploadMimeConstraint />} />

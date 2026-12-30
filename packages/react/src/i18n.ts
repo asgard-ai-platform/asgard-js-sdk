@@ -45,6 +45,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'needsInput.copyPrefix': 'Needs your reply: ',
     // asgard-sdk-pm#145 — a very long bot text message renders in batches; `{n}` is the hidden line count.
     'message.showMore': 'Show more ({n} lines hidden)',
+    'conversation.jumpToLatest': 'Jump to latest message',
     'header.reset': 'Reset conversation',
     'header.clear': 'Clear conversation (keep files)',
     'header.close': 'Close',
@@ -366,6 +367,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'needsInput.answered': '返信済み',
     'needsInput.copyPrefix': '返信が必要です：',
     'message.showMore': 'もっと見る（残り {n} 行）',
+    'conversation.jumpToLatest': '最新のメッセージへ移動',
     'header.reset': '会話をリセット',
     'header.clear': '会話をクリア（ファイルは保持）',
     'header.close': '閉じる',
@@ -673,6 +675,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'needsInput.answered': '已回覆',
     'needsInput.copyPrefix': '需要你回覆：',
     'message.showMore': '顯示更多（還有 {n} 行）',
+    'conversation.jumpToLatest': '回到最新訊息',
     'header.reset': '重設對話',
     'header.clear': '清除對話（保留檔案）',
     'header.close': '關閉',

@@ -1,8 +1,7 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode } from 'react';
 import { TemplateBox, TemplateBoxContent } from '../template-box';
 import styles from './audio-template.module.scss';
 import { ConversationBotMessage, AudioMessageTemplate } from '@asgard-js/core';
-import { useAsgardContext } from '../../../context/asgard-service-context';
 import { useAsgardThemeContext } from '../../../context/asgard-theme-context';
 
 interface AudioTemplateProps {
@@ -15,18 +14,6 @@ export function AudioTemplate(props: AudioTemplateProps): ReactNode {
   const { originalContentUrl } = template;
 
   const { template: themeTemplate } = useAsgardThemeContext();
-  const { messageBoxBottomRef } = useAsgardContext();
-
-  // Auto scroll to bottom when AUDIO message is rendered
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (messageBoxBottomRef.current) {
-        messageBoxBottomRef.current.scrollIntoView({ behavior: 'smooth' });
-      }
-    }, 100);
-
-    return (): void => clearTimeout(timer);
-  }, [messageBoxBottomRef]);
 
   return (
     <TemplateBox

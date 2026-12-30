@@ -67,7 +67,6 @@ export function ChatComposer({
     customChannelId,
     allowedImageMimeTypes,
     allowedDocumentMimeTypes,
-    programmaticScrollToBottom,
     pendingInputValue,
     setPendingInputValue,
     pendingConsent,
@@ -268,14 +267,8 @@ export function ChatComposer({
     [canAttach, addFiles],
   );
 
-  // iOS Safari scrolls the page on focus; the opacity keyframe suppresses it. Then scroll the thread.
-  const onFocus = useCallback((): void => {
-    setIsTextareaFocused(true);
-
-    setTimeout(() => {
-      programmaticScrollToBottom('smooth');
-    }, 300);
-  }, [programmaticScrollToBottom]);
+  // iOS Safari scrolls the page on focus; the opacity keyframe suppresses it. The thread stays where it is (F-042).
+  const onFocus = useCallback((): void => setIsTextareaFocused(true), []);
 
   // Consume values pushed in from outside (ChatbotRef.setInputValue / renderMenu selection).
   useEffect(() => {

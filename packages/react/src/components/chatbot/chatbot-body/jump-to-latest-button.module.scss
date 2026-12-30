@@ -1,0 +1,82 @@
+// F-042. A zero-height row between the thread and the docked lists: the button hangs above it, so it can never reach
+// the lists or the composer below, whatever their height is.
+.anchor {
+  position: relative;
+  flex-shrink: 0;
+  height: 0;
+}
+
+.button {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--asg-color-border);
+  border-radius: 16px;
+  background: var(--asg-color-surface);
+  color: var(--asg-color-text-primary);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--asg-color-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--asg-color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.button--replying {
+  width: auto;
+  padding: 0 12px;
+}
+
+.dots {
+  display: flex;
+  gap: 4px;
+
+  span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--asg-color-primary);
+    animation: jump_to_latest_dot 1.2s ease-in-out infinite;
+  }
+
+  span:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+
+  span:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+}
+
+@keyframes jump_to_latest_dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots span {
+    animation: none;
+    opacity: 0.7;
+  }
+}
