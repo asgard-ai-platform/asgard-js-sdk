@@ -275,6 +275,11 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
   // Grouped once per render so each tool-call group can tell whether later content has sealed it
   // (anything after it → the assistant moved on → the finished group may auto-collapse).
   const messageGroups = groupMessages(Array.from(messages?.values() ?? []));
+  // F-043 — everything after the user's last message is the latest turn, however many replies it has.
+  const lastUserIndex = messageGroups.reduce(
+    (last, group, index) => (group.type === 'message' && group.message.type === 'user' ? index : last),
+    -1,
+  );
 
   return (
     <div className={styles.chatbot_body_wrapper} data-docked-overflow={isDockedOverflowing || undefined}>
@@ -327,6 +332,7 @@ export function ChatbotBody({ hideRunChrome = false }: { hideRunChrome?: boolean
               <ConversationMessageRenderer
                 key={group.message.messageId || `${group.message.type}-${index}-${group.message.time.getTime()}`}
                 message={group.message}
+                isInLatestTurn={index > lastUserIndex}
               />
             );
           })}

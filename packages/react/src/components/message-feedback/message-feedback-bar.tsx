@@ -67,6 +67,11 @@ function ThumbsDownIcon({ filled }: { filled: boolean }): ReactNode {
 
 export interface MessageFeedbackBarProps {
   message: ConversationBotMessage;
+  /**
+   * Whether the reply comes after the user's last message (F-043). An unrated reply of an older turn shows
+   * its bar only on hover or keyboard focus. Default `true`.
+   */
+  isInLatestTurn?: boolean;
 }
 
 /**
@@ -80,12 +85,16 @@ export interface MessageFeedbackBarProps {
  * in flight: a "send to AI as well" follow-up needs an idle channel, and a rating made mid-run would
  * otherwise post fine while its follow-up is refused as busy.
  *
+ * When the bar can be seen (F-043) is `data-visibility`, which the stylesheet keys on. It sits on the bar
+ * itself: Mimir lays the bar out through its direct parent, so an extra wrapper would break that row. Every
+ * value keeps the bar's height, so the thread never moves.
+ *
  * Renders nothing unless `enableFeedback` is on and the context can rate (not in preview mode).
  */
 export function MessageFeedbackBar(props: MessageFeedbackBarProps): ReactNode {
-  const { message } = props;
+  const { message, isInLatestTurn = true } = props;
   const { locale = 'en-US', enableFeedback } = useAsgardTemplateContext();
-  const { sendMessageFeedback, sendMessage, isRunning } = useAsgardContext();
+  const { sendMessageFeedback, sendMessage, isRunning, runStatus, pendingConsent } = useAsgardContext();
   const { chatbot } = useAsgardThemeContext();
   const [pending, setPending] = useState<FeedbackVerdict | null>(null);
 
@@ -125,6 +134,19 @@ export function MessageFeedbackBar(props: MessageFeedbackBarProps): ReactNode {
 
   const rated = message.feedback?.verdict;
 
+  // Wider than `isRunning`: a turn paused on a consent prompt is not over, and during a replay every turn is
+  // briefly the latest one. A nudge is a run the user cannot see, so it leaves the finished turn as it is.
+  const isTurnRunning = pendingConsent !== null || (runStatus.kind !== null && runStatus.kind !== 'nudge');
+
+  const getVisibility = (): 'shown' | 'hidden' | 'on-hover' => {
+    // The dialog is drawn inside the bar, so hiding the bar would hide the dialog too.
+    if (pending) return 'shown';
+
+    if (isInLatestTurn) return isTurnRunning ? 'hidden' : 'shown';
+
+    return rated ? 'shown' : 'on-hover';
+  };
+
   const renderButton = (verdict: FeedbackVerdict): ReactNode => {
     const active = rated === verdict;
     const label = t(locale, verdict === 'GOOD' ? 'feedback.good' : 'feedback.bad');
@@ -147,7 +169,7 @@ export function MessageFeedbackBar(props: MessageFeedbackBarProps): ReactNode {
   };
 
   return (
-    <div className={clsx('asgard-message-feedback', styles.bar)} style={themeVars}>
+    <div className={clsx('asgard-message-feedback', styles.bar)} style={themeVars} data-visibility={getVisibility()}>
       {renderButton('GOOD')}
       {renderButton('BAD')}
       {pending && (
