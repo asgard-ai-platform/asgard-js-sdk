@@ -58,20 +58,22 @@ test:          PASS — core 460, react 903
 
 Vitest, and react-demo `/file-explorer` (port 5100, Chromium, mock `fs/watch`). Not checked against a real sandbox.
 
-| R#  | Description                                                    | Result | Note                                                                                                            |
-| --- | -------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
-| R1  | Notice with two choices, in edit and preview mode              | Pass   | Vitest; fails on the old code. Demo: wide panel, 343px panel and the built-in aside                             |
-| R2  | No save while the notice is open, or while the comparison runs | Pass   | Vitest; fails on the old code. Demo: 0 `PUT` in 1.2 s of typing and waiting; the server keeps the agent version |
-| R3  | Load the agent version                                         | Pass   | Vitest; fails on the old code. Demo: editor and server both hold the agent version, no unsaved mark             |
-| R4  | Keep mine; autosave resumes; a failed save keeps the notice    | Pass   | Vitest; fails on the old code. Demo: also with a forced HTTP 500, then a retry from the keyboard                |
-| R5  | No notice for the viewer's own save                            | Pass   | Vitest. Demo: three autosaves during typing, no notice, no lost text                                            |
-| R6  | Text typed during a save is kept                               | Pass   | Vitest; fails on the old code                                                                                   |
-| R7  | Text typed during a reload is kept                             | Pass   | Vitest; fails on the old code                                                                                   |
-| R8  | Manual reload cancels the pending save and closes the notice   | Pass   | Vitest; fails on the old code                                                                                   |
-| R9  | A failed comparison read shows the notice                      | Pass   | Vitest; fails on the old code                                                                                   |
-| R10 | Silent reload with no unsaved changes                          | Pass   | Vitest. Demo: both panels                                                                                       |
-| R11 | Three languages, no clipping                                   | Pass   | Demo: zh-TW in all three panels; ja-JP with the failure line at 343px. en-US text through Vitest only           |
-| R12 | Smoke check                                                    | Pass   | `build:core` and `build:react` pass; no page errors in the demo                                                 |
+| R#  | Description                                                             | Result | Note                                                                                                                |
+| --- | ----------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
+| R1  | Notice with two choices, in edit and preview mode                       | Pass   | Vitest; fails on the old code. Demo: wide panel, 343px panel and the built-in aside                                 |
+| R2  | No save while the notice is open, or while the comparison runs          | Pass   | Vitest; fails on the old code. Demo: 0 `PUT` in 1.2 s of typing and waiting; the server keeps the agent version     |
+| R3  | Load the agent version                                                  | Pass   | Vitest; fails on the old code. Demo: editor and server both hold the agent version, no unsaved mark                 |
+| R4  | Keep mine; autosave resumes; a failed save keeps the notice             | Pass   | Vitest; fails on the old code. Demo: also with a forced HTTP 500, then a retry from the keyboard                    |
+| R5  | No notice for the viewer's own save                                     | Pass   | Vitest. Demo: three autosaves during typing, no notice, no lost text                                                |
+| R6  | Text typed during a save is kept                                        | Pass   | Vitest; fails on the old code                                                                                       |
+| R7  | Text typed during a reload is kept                                      | Pass   | Vitest; fails on the old code                                                                                       |
+| R8  | Manual reload cancels the pending save and closes the notice            | Pass   | Vitest; fails on the old code                                                                                       |
+| R9  | A failed comparison read shows the notice                               | Pass   | Vitest; fails on the old code                                                                                       |
+| R10 | Silent reload with no unsaved changes                                   | Pass   | Vitest. Demo: both panels                                                                                           |
+| R11 | Three languages, no clipping                                            | Pass   | Demo: zh-TW in all three panels; ja-JP with the failure line at 343px. en-US text through Vitest only               |
+| R13 | Leaving the viewer saves the pending text                               | Pass   | Vitest; fails on the old code. Demo: back at once, then reopen: the text is there, in the wide and the 343px panel  |
+| R14 | An arriving card does not replace the file while the user has to choose | Pass   | Vitest; fails on the old code. Demo: the file, the text and the notice stay; after the choice a card opens its file |
+| R12 | Smoke check                                                             | Pass   | `build:core` and `build:react` pass; no page errors in the demo                                                     |
 
 ---
 
@@ -85,3 +87,4 @@ None.
 
 - 2026-12-29: REVIEW task created, paired with BUILD-108 (Status: `draft`).
 - 2026-12-29: §1 and §3 complete — all R# Pass, 0 BLOCKERs (Status: `draft → in-progress → done`).
+- 2026-12-30: R13 and R14 checked after the code review, 0 BLOCKERs.

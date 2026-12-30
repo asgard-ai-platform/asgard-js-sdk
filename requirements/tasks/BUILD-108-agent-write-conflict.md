@@ -31,7 +31,7 @@
 **不在範圍**：
 
 - `SourceSetFileExplorer` 的檢視器。它沒有 watch，無法得知檔案被改。
-- F-021 AC10：編輯中收到 open-file 時是否切檔。PM 還沒定案。
+- F-021 AC10：編輯中收到 open-file 時是否切檔。PM 還沒定案。`R14` 只處理衝突提示這一段時間，和 PM 待選的三個方案都相容。
 - UC-037 的「`REMOVE` → 標示已刪」。
 - 合併兩個版本，或顯示差異。
 - 發版與下游 bump。
@@ -78,6 +78,8 @@ Distilled from `FRONTEND_RULE_COMMON.md`; builder reads this table instead of th
 - `R9` When the comparison read fails while there are unsaved changes, the viewer shall show the notice, because it cannot prove that the server content is its own. → T1
 - `R10` When there are no unsaved changes, an agent write shall still reload the view without a notice, as before. → T1
 - `R11` The notice shall have en-US, ja-JP and zh-TW text, and shall not clip its text or buttons in the wide panel or in the 343px panel. → T2, T3
+- `R13`（2026-12-30 補）When the user leaves the viewer within the autosave delay, the viewer shall save the pending text at once. It shall not save while the notice is open. → T1
+- `R14`（2026-12-30 補）When a request with `reveal: false` (an arriving card) comes while unsaved text waits for the comparison or for the user's choice, the explorer shall keep the open file and its text, and shall not follow the request afterwards. → T1
 - `R12` (Smoke check) When the developer runs `npm run build:core && npm run build:react` and opens `/file-explorer` (`npm run serve:react-demo -- -- --port 5100`), the wide and the narrow panel shall show R1–R5 with no page errors. → T3, T4
 
 ---
@@ -112,7 +114,7 @@ Files:
 **Known limits**:
 
 - 後端的 `PUT fs/file` 沒有「內容沒變才寫入」的條件。如果 agent 寫入後、變更通知到達前，自動存檔剛好送出，agent 的版本仍會被蓋掉。只改 SDK 無法完全消除這段時間差。
-- 衝突提示還開著時，如果使用者返回檔案樹、關閉面板或切到別的檔，未存的文字會消失，伺服器保留 agent 的版本。PM 規格沒有定義這種情況。
+- 衝突提示還開著時，如果使用者自己返回檔案樹、關閉面板或切到別的檔，未存的文字會消失，伺服器保留 agent 的版本。PM 規格沒有定義這種情況。
 
 ---
 
@@ -121,3 +123,4 @@ Files:
 - 2026-12-29: BUILD task created from https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/134 (Status: `draft`).
 - 2026-12-29: The user approved the plan and chose to keep leaving during a conflict as a known limit. Implementation started (Status: `draft → ready → in-progress`).
 - 2026-12-29: All R# verified; lint, typecheck, build and tests green (Status: `in-progress → done`).
+- 2026-12-30: A code review found two more ways to lose unsaved text. Added R13 and R14 and fixed them. `FileExplorerController` got `setConflictOpen`, which `FileView` calls.
