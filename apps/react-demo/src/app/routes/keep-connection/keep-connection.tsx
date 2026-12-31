@@ -8,10 +8,11 @@ import styles from './keep-connection.module.scss';
  *
  * How to verify in DevTools:
  * 1. Mount the chatbot, send a message that produces a long stream.
- * 2. While it is still streaming, click "Unmount chatbot".
- * 3. In the Network panel watch the `message/sse` request:
- *    - keepConnectionOnUnmount = true  -> request stays open and finishes (no cancel).
- *    - keepConnectionOnUnmount = false -> request is cancelled immediately on unmount.
+ * 2. Click "Unmount chatbot", then watch the `message/sse` request in the Network panel:
+ *    - keepConnectionOnUnmount = true  -> a request with no response yet stays open until the response
+ *      arrives, then it is cancelled. A request that already has a response is cancelled at once.
+ *    - keepConnectionOnUnmount = false -> the request is cancelled at once in both cases.
+ * 3. Mount the chatbot again: the reply that finished on the backend is there.
  */
 export function KeepConnection(): ReactNode {
   const [mounted, setMounted] = useState(false);
@@ -22,8 +23,8 @@ export function KeepConnection(): ReactNode {
       <header className={styles.header}>
         <h1>Keep Connection On Unmount</h1>
         <p>
-          Verify that an in-flight SSE run is kept alive when the chatbot unmounts (instead of being aborted) so the
-          round can finish on the backend.
+          Verify that a message that is still on its way is not lost when the chatbot unmounts. The connection closes
+          when the backend answers the send, and the backend finishes the reply in the background.
         </p>
       </header>
 
@@ -40,11 +41,12 @@ export function KeepConnection(): ReactNode {
 
       <ol className={styles.steps}>
         <li>Mount the chatbot and send a message that produces a long stream.</li>
-        <li>While it is still streaming, click "Unmount chatbot".</li>
         <li>
-          Watch the <code>message/sse</code> request in the Network panel: with the flag on it keeps running to
-          completion; with it off it is cancelled on unmount.
+          Click "Unmount chatbot" and watch the <code>message/sse</code> request in the Network panel. With the flag on,
+          a request with no response yet stays open until the response arrives. In all other cases it is cancelled at
+          once.
         </li>
+        <li>Mount the chatbot again. The reply that finished on the backend is there.</li>
       </ol>
 
       {mounted && (

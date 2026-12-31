@@ -72,3 +72,16 @@ describe('createSseObservable — deliberate abort vs. transport failure (F-023 
     expect(error).toHaveBeenCalledTimes(1);
   });
 });
+
+// TASK-007 — the library's default closes the connection when the tab is hidden and opens it again when the
+// tab is visible. Without a cursor that second request is a new POST, so the backend gets the message twice.
+describe('createSseObservable — hidden tab (TASK-007)', () => {
+  it('keeps the connection open while the tab is hidden', () => {
+    mockedFetchEventSource.mockReset();
+    mockedFetchEventSource.mockReturnValue(Promise.resolve());
+
+    createSseObservable({ endpoint: 'https://example.test/message/sse' }).subscribe();
+
+    expect(mockedFetchEventSource.mock.calls[0][1]).toMatchObject({ openWhenHidden: true });
+  });
+});

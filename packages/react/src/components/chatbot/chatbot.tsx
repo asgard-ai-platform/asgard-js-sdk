@@ -331,11 +331,12 @@ export interface ChatbotProps extends AsgardTemplateContextValue {
   autoResetChannel?: boolean;
 
   /**
-   * When true, the in-flight SSE run is kept alive when the chatbot unmounts
-   * (e.g. the user navigates to another in-app page) instead of being aborted,
-   * so that round can finish on the backend. The detached connection cleans
-   * itself up once the run completes, or after a safety timeout if the run
-   * never finishes. Defaults to false — other SDK consumers are unaffected.
+   * When true, a message that is still on its way is not lost when the chatbot
+   * unmounts (e.g. the user navigates to another in-app page). The connection
+   * stays open until the backend answers the send, or until a safety timeout,
+   * and then closes. The backend finishes the reply in the background, and the
+   * chatbot shows it when it mounts again with the same `customChannelId`.
+   * Defaults to false: the connection closes at once.
    *
    * Note: this only covers in-app unmounts. A full page reload / tab close /
    * network loss still tears the connection down, since the page itself is gone.

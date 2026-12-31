@@ -87,7 +87,8 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
   private closed = false;
   private detached = false;
   private detachTimer?: ReturnType<typeof setTimeout>;
-  private inFlight = 0;
+  /** Sends (POST) that the backend has not answered yet. Dropping one of these loses the message. */
+  private unacceptedSends = 0;
   private sseEmitter = new EventEmitter<SseEvents>();
   private transformSsePayload?: (payload: FetchSsePayload) => FetchSsePayload;
   private customHeaders?: Record<string, string>;
@@ -175,16 +176,23 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
 
   fetchSse(payload: FetchSsePayload, options?: FetchSseOptions): Subscription {
     options?.onSseStart?.();
-    this.inFlight += 1;
+
+    // Before the hold: a consumer callback that throws must not leave a send that is never released.
+    const body = this.transformSsePayload?.(payload) ?? payload;
+    const release = this.holdUntilAccepted();
 
     return this.runSse(
       createSseObservable({
         apiKey: this.apiKey,
         endpoint: this.endpoint,
         debugMode: this.debugMode,
-        payload: this.transformSsePayload?.(payload) ?? payload,
+        payload: body,
         customHeaders: this.customHeaders,
-      }),
+        onOpen: release,
+      }).pipe(
+        // Also release a send that ends without an answer: an error, or an unsubscribe.
+        finalize(release),
+      ),
       options,
     );
   }
@@ -196,7 +204,6 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
    */
   rejoinSse(customChannelId: string, options?: FetchSseOptions): Subscription {
     options?.onSseStart?.();
-    this.inFlight += 1;
 
     const url = new URL(this.endpoint);
     url.searchParams.set('custom_channel_id', customChannelId);
@@ -437,7 +444,7 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
   }
 
   private runSse(observable: Observable<SseResponse<EventType>>, options?: FetchSseOptions): Subscription {
-    return observable
+    const run = observable
       .pipe(
         // No RxJS-level retry: re-subscribing would re-POST and the backend would re-dispatch a duplicate
         // run. Mid-stream resume is the library's job (native Last-Event-ID reconnect in
@@ -459,14 +466,11 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
         // An idle stream still ticks an empty buffer every window; do not wake the consumer for nothing.
         filter(batch => batch.length > 0),
         takeUntil(this.destroy$),
-        // Settle the run accounting on every termination path — complete, error, AND a user-initiated
-        // unsubscribe (stop-generation aborts the connection without a terminal event).
-        finalize(() => this.onRunSettled()),
       )
       .subscribe({
         next: batch => {
-          // Once detached the connection is kept open only so the backend can
-          // finish the run; the owning component is gone, so stop notifying it.
+          // Once detached the connection is kept open only until the backend has the
+          // message; the owning component is gone, so stop notifying it.
           if (this.detached) return;
 
           for (const response of batch) {
@@ -481,28 +485,35 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
           if (!this.detached) options?.onSseCompleted?.();
         },
       });
+
+    // The caller holds this handle, not the run itself. On unmount the channel closes right after `detach` and
+    // unsubscribes its run; from then on only the client decides when the connection closes.
+    const handle = new Subscription(() => {
+      if (!this.detached) run.unsubscribe();
+    });
+    run.add(handle);
+
+    return handle;
   }
 
   /**
-   * Detach the client from its owning component without aborting in-flight SSE
-   * runs. Used when a chatbot unmounts (e.g. the user navigates to another
-   * in-app page) but the current run should be allowed to finish on the
-   * backend instead of being cut off. After detaching, the stream is still
-   * drained to keep the connection open but consumer callbacks no longer fire.
+   * Detach the client from its owning component without losing a message that is
+   * still on its way. Used when a chatbot unmounts (e.g. the user navigates to
+   * another in-app page). Consumer callbacks no longer fire after detaching.
    *
-   * The connection cleans itself up in all cases:
-   * - No run in flight → close immediately (nothing to keep alive).
-   * - Runs in flight → close once they all settle (`onRunSettled`), so the
-   *   client never lingers past the work it is keeping alive.
-   * - A run gets stuck (stream stays open, no `run.done`/error) → the safety
-   *   timeout force-closes it so the orphaned connection cannot leak.
+   * The backend runs a reply in the background once it has the message, and a
+   * later `rejoinSse` picks the reply up. So the connection is only needed until
+   * the backend answers the send (TASK-007):
+   * - Every send is answered, or only a rejoin is open → close immediately.
+   * - A send has no answer yet → close when all of them are answered or fail.
+   * - The backend never answers → the safety timeout closes the connection.
    */
   detach(options: { timeoutMs: number }): void {
     if (this.detached || this.closed) return;
 
     this.detached = true;
 
-    if (this.inFlight === 0) {
+    if (this.unacceptedSends === 0) {
       this.close();
 
       return;
@@ -511,14 +522,21 @@ export default class AsgardServiceClient implements IAsgardServiceClient {
     this.detachTimer = setTimeout(() => this.close(), options.timeoutMs);
   }
 
-  private onRunSettled(): void {
-    this.inFlight = Math.max(0, this.inFlight - 1);
+  /** Count a send as unaccepted until the returned function runs. Only its first call has an effect. */
+  private holdUntilAccepted(): () => void {
+    let held = true;
+    this.unacceptedSends += 1;
 
-    // Close only once every kept run has finished, so one run settling never
-    // tears down another that is still streaming on the same client.
-    if (this.detached && this.inFlight === 0) {
-      this.close();
-    }
+    return () => {
+      if (!held) return;
+
+      held = false;
+      this.unacceptedSends -= 1;
+
+      if (this.detached && this.unacceptedSends === 0) {
+        this.close();
+      }
+    };
   }
 
   close(): void {
