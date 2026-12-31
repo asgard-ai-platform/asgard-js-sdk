@@ -13,10 +13,12 @@ interface CreateSseObservableOptions {
   /** Only sent for POST; a GET rejoin carries its params in the URL. */
   payload?: FetchSsePayload;
   customHeaders?: Record<string, string>;
+  /** The backend answered with a 2xx, so it has the request. Called again on every reconnect. */
+  onOpen?: () => void;
 }
 
 export function createSseObservable(options: CreateSseObservableOptions): Observable<SseResponse<EventType>> {
-  const { endpoint, apiKey, payload, debugMode, customHeaders } = options;
+  const { endpoint, apiKey, payload, debugMode, customHeaders, onOpen } = options;
   const method = options.method ?? 'POST';
 
   return new Observable<SseResponse<EventType>>(subscriber => {
@@ -53,7 +55,12 @@ export function createSseObservable(options: CreateSseObservableOptions): Observ
       body: method === 'POST' && payload ? JSON.stringify(payload) : undefined,
       signal: controller.signal,
       /**
-       * Allow SSE to work when the page is hidden.
+       * Keep the connection open while the tab is hidden. Do not remove this (TASK-007). The library's
+       * default closes the connection when the tab is hidden and opens it again when the tab is visible:
+       * - Before the first `id:` there is no cursor, so the second request is a new POST and the backend
+       *   gets the same message twice. A cold sandbox can take more than 10 seconds to send that `id:`.
+       * - A page that was opened in a hidden tab gets two connections at once when the tab is shown, and
+       *   the reply is assembled from both.
        * https://github.com/Azure/fetch-event-source/issues/17#issuecomment-1525904929
        */
       openWhenHidden: true,
@@ -74,6 +81,7 @@ export function createSseObservable(options: CreateSseObservableOptions): Observ
           controller.abort();
         } else {
           currentTraceId = response.headers.get('X-Trace-Id') ?? undefined;
+          onOpen?.();
         }
       },
       onmessage: (esm: EventSourceMessage) => {

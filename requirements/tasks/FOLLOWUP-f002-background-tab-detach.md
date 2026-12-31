@@ -3,7 +3,8 @@
 ## Meta
 
 - Type: follow-up (deferred from BUILD-002 / F-002)
-- Status: `deferred` — needs a real dev backend to verify without regressing bug #2.
+- Status: `resolved` by [BUILD-118](./BUILD-118-release-connection-on-leave.md) (2026-12-31), verified on the Sindri and Mimir dev backends.
+- Outcome: R4 — `openWhenHidden: true` stays, because the library default sends a message twice when the tab is hidden before the first `id:`. R5 — `detach` now closes when the backend answers the send, and the return uses the GET rejoin that `Channel.restore` already does.
 - Source: `references/asgard-sdk-pm/.../F-002-…` AC R4 / R5 (清理項目).
 
 ## Why deferred

@@ -2,17 +2,17 @@ import { ClientConfig, AsgardServiceClient, EventType } from '@asgard-js/core';
 import { useEffect, useRef, useState } from 'react';
 
 /**
- * Safety timeout (ms) for a connection kept alive past unmount. If the run
- * gets stuck (stream never closes), the detached client force-closes after
- * this window so the orphaned connection cannot leak.
+ * Safety timeout (ms) for a connection kept open past unmount. If the backend
+ * never answers the send, the detached client force-closes after this window
+ * so the orphaned connection cannot leak.
  */
 const KEEP_CONNECTION_SAFETY_TIMEOUT_MS = 90_000;
 
 interface UseAsgardServiceClientProps {
   config: ClientConfig;
   /**
-   * When true, the in-flight SSE run is kept alive on unmount instead of being
-   * aborted, so it can finish on the backend. Defaults to false.
+   * When true, a send that the backend has not answered yet is kept open on
+   * unmount, so the message is not lost. Defaults to false.
    */
   keepConnectionOnUnmount?: boolean;
 }
@@ -60,8 +60,8 @@ export function useAsgardServiceClient(props: UseAsgardServiceClientProps): Asga
     return (): void => {
       if (clientRef.current) {
         if (keepConnectionOnUnmountRef.current) {
-          // Let the in-flight run finish in the background; the client
-          // self-closes on completion or after the safety timeout.
+          // Let a message that is still on its way reach the backend; the client
+          // self-closes when it does, or after the safety timeout.
           clientRef.current.detach({ timeoutMs: KEEP_CONNECTION_SAFETY_TIMEOUT_MS });
         } else {
           clientRef.current.close();
