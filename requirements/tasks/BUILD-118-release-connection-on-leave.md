@@ -100,7 +100,7 @@ Files:
 
 ## Design Decisions
 
-- **D1 — 背景分頁保留 `openWhenHidden: true`，不做 AC2。** 使用者 2026-12-31 決定，等 PM 同意。連線套件的預設行為是分頁切到背景就斷線，切回來就重連。在 Sindri dev 後端用真的 SDK 比對，移除後有兩個錯誤：收到第一個事件之前切走再回來，同一則訊息會送出兩次；頁面在背景開啟、之後才切過來，會同時有兩條連線，回覆途中的文字重複，回覆結束才恢復。另外，分頁在背景時消費端收不到「回覆完成」。AC1 的結果用現在的做法就能達到。
+- **D1 — 背景分頁保留 `openWhenHidden: true`。** 使用者 2026-12-31 決定，PM 同日[同意](https://github.com/asgard-ai-platform/asgard-sdk-pm/issues/172)，並把票的 AC2 從「移除」改成「保留並註明原因」。連線套件的預設行為是分頁切到背景就斷線，切回來就重連。在 Sindri dev 後端用真的 SDK 比對，移除後有兩個錯誤：收到第一個事件之前切走再回來，同一則訊息會送出兩次；頁面在背景開啟、之後才切過來，會同時有兩條連線，回覆途中的文字重複，回覆結束才恢復。另外，分頁在背景時消費端收不到「回覆完成」。AC1 的結果用現在的做法就能達到。
 - **D2 — 不在離開時立刻關閉。** 送出後 0.15 秒內斷線，訊息會遺失。HTTP 回應是後端收下訊息的第一個訊號，所以用它判斷，不等第一個事件。
 - **D3 — 不加新的示範頁，只更新 `/keep-connection` 的說明。** 票上要求用真的後端驗證，模擬後端無法證明回覆會在後端跑完。
 - **D4 — 前提：消費端的後端在 HTTP 連線中斷後，仍然跑完回覆。** Sindri 後端和 edge server 已確認。Mimir 後端也已在 T5 確認。
@@ -114,3 +114,4 @@ Files:
 - 2026-12-31: The user approved the plan. Implementation started (Status: `draft → ready → in-progress`).
 - 2026-12-31: The walk in Mimir showed that the connection was cut at unmount in 0.3.101 too, and one message was lost. Cause: `Channel.close()` runs after `detach()` (D5). Fixed inside the R1 scope, with a test that mounts and unmounts the real `<Chatbot>`.
 - 2026-12-31: T1–T5 done (Status: `in-progress → done`).
+- 2026-12-31: The PM agreed to keep `openWhenHidden: true` and changed AC1, AC2 and AC4 of the ticket to match this task. No code change was needed.

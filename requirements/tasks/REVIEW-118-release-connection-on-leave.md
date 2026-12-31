@@ -48,7 +48,7 @@ Returning during the thinking (a known problem in the ticket): the backend sent 
 ## Findings
 
 - Fixed: `Channel.close()` cut the connection right after `detach()`, so `keepConnectionOnUnmount` had no effect since `2dc85140` (2026-07-20). With that order, one message sent 1 second before leaving did not reach the backend. The unit tests for each class passed; only the walk in Mimir showed it. `keep-connection-on-unmount.spec.tsx` now covers the whole unmount.
-- Open: AC2 of the ticket (remove `openWhenHidden: true`) is not done, see BUILD-118 D1. The PM was asked on 2026-12-31.
+- Closed: the ticket first asked to remove `openWhenHidden: true` (AC2). The PM agreed on 2026-12-31 to keep it, with the reason in the code and a test, see BUILD-118 D1.
 
 ---
 
