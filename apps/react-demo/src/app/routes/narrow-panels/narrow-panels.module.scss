@@ -1,0 +1,48 @@
+// DemoWrapper's content area is a ROW flex, so the route needs one column child.
+.stack {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.shells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shell__frame {
+  height: 640px;
+  border: 1px solid #888;
+  // The width is the shell's own: the border sits outside it.
+  box-sizing: content-box;
+}
+
+// Stands in for a phone's notch and home indicator: a desktop browser reports every safe-area inset as 0.
+.safe_area > div > div {
+  padding: 44px 0 34px !important;
+}

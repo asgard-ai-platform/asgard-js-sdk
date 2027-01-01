@@ -158,3 +158,7 @@ None — awaiting task selection.
 | `REVIEW-102` | Review: Render a Very Long Bot Text Message in Batches      | —        | done   | [REVIEW-102-long-message-truncation.md](./REVIEW-102-long-message-truncation.md)                         |
 | `BUILD-103`  | Show the Needs-Input Callout Below "Show More"              | S        | done   | [BUILD-103-needs-input-below-show-more.md](./BUILD-103-needs-input-below-show-more.md)                   |
 | `REVIEW-103` | Review: Show the Needs-Input Callout Below "Show More"      | —        | done   | [REVIEW-103-needs-input-below-show-more.md](./REVIEW-103-needs-input-below-show-more.md)                 |
+| `BUILD-112`  | Cover the chat with the side panels on a narrow shell       | M        | done   | [BUILD-112-narrow-shell-panel-cover.md](./BUILD-112-narrow-shell-panel-cover.md)                         |
+| `REVIEW-112` | Review: side panels covering a narrow shell                 | —        | done   | [REVIEW-112-narrow-shell-panel-cover.md](./REVIEW-112-narrow-shell-panel-cover.md)                       |
+| `BUILD-119`  | Show one side panel at a time when two do not fit           | M        | done   | [BUILD-119-two-panel-cover.md](./BUILD-119-two-panel-cover.md)                                           |
+| `REVIEW-119` | Review: one side panel at a time                            | —        | done   | [REVIEW-119-two-panel-cover.md](./REVIEW-119-two-panel-cover.md)                                         |

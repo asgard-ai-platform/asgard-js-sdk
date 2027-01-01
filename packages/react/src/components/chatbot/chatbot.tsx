@@ -40,6 +40,8 @@ import { useSandboxBrowserController } from '../../hooks/use-sandbox-browser-con
 import { useFileExplorerController } from '../../hooks/use-file-explorer-controller';
 import { ToolCallConsentGate } from '../tool-call-consent';
 import { Locale, t } from '../../i18n';
+import { usePanelLayout } from './use-panel-layout';
+import { panelsCoverChat, useShellWidth } from './use-shell-width';
 import styles from './chatbot.module.scss';
 
 export interface ChatbotProps extends AsgardTemplateContextValue {
@@ -158,6 +160,10 @@ export interface ChatbotProps extends AsgardTemplateContextValue {
    * Whether an arriving `open-file` **or** `open-folder` card auto-reveals the built-in aside (F-021 AC9,
    * F-034 AC8). Defaults to true; a mid-edit dirty file suppresses the yank (AC10). The name predates the
    * folder card and is kept for compatibility — one flag, because "may a card pull the panel out" is one question.
+   *
+   * About arrival only: a card that the user clicks always opens the aside. Where the aside would cover the
+   * chat, an arriving card never opens it, whatever this is set to: in a shell narrower than 640px (TASK-008),
+   * or narrower than 1120px while the built-in browser aside is open (TASK-010).
    */
   autoRevealOnOpenFileCard?: boolean;
   /** Override the File Explorer tree root (absolute path) instead of the sandbox `workingDirectory` (F-021 AC2). */
@@ -184,6 +190,9 @@ export interface ChatbotProps extends AsgardTemplateContextValue {
    * Whether an arriving `open-browser` card auto-opens the built-in browser aside. Defaults to false —
    * the counterpart of `autoRevealOnOpenFileCard`, with the opposite default for the same reason the panel
    * itself is opt-in: a card scrolling past should not prise the chat column in half and start a stream.
+   *
+   * About arrival only, and never where the aside would cover the chat: in a shell narrower than 640px, or
+   * narrower than 1120px while the built-in File Explorer is open — see `autoRevealOnOpenFileCard`.
    */
   autoRevealOnOpenBrowserCard?: boolean;
 
@@ -435,54 +444,99 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
   const fileExplorerController = useFileExplorerController();
   const builtinFileExplorer = fileExplorer === 'builtin';
 
-  // open-file intent (F-021 AC9, notify-not-force): expose it via the host callback, and — for the built-in
-  // aside — reveal the panel unless the user is mid-edit (AC10 guard) and auto-reveal is enabled.
-  const handleSandboxOpenFile = useCallback(
-    (sandboxName: string, absolutePath: string): void => {
-      onSandboxOpenFile?.(sandboxName, absolutePath);
-
-      if (builtinFileExplorer) {
-        const reveal = autoRevealOnOpenFileCard && !fileExplorerController.isEditingDirty;
-        fileExplorerController.requestFile(sandboxName, absolutePath, { reveal });
-      }
-    },
-    [onSandboxOpenFile, builtinFileExplorer, autoRevealOnOpenFileCard, fileExplorerController],
-  );
-
-  // open-folder intent (F-034 AC2 / AC8): same shape as above, different destination — `requestFolder` stops
-  // on the tree. `autoRevealOnOpenFileCard` gates both kinds: the flag answers "may an arriving card pull the
-  // panel out", which is one question, not two.
-  const handleSandboxOpenFolder = useCallback(
-    (sandboxName: string, absolutePath: string): void => {
-      onSandboxOpenFolder?.(sandboxName, absolutePath);
-
-      if (builtinFileExplorer) {
-        const reveal = autoRevealOnOpenFileCard && !fileExplorerController.isEditingDirty;
-        fileExplorerController.requestFolder(sandboxName, absolutePath, { reveal });
-      }
-    },
-    [onSandboxOpenFolder, builtinFileExplorer, autoRevealOnOpenFileCard, fileExplorerController],
-  );
-
   // F-035 — the shared sandbox browser controller, same pattern as the File Explorer one above.
   const sandboxBrowserController = useSandboxBrowserController();
   const builtinSandboxBrowser = sandboxBrowser === 'builtin';
 
-  // open-browser intent. The host callback always fires. The built-in panel additionally takes the request
-  // (notify-not-force: `reveal` decides whether the aside actually opens).
+  const fileExplorerOpen = builtinFileExplorer && fileExplorerController.open;
+  const sandboxBrowserOpen = builtinSandboxBrowser && sandboxBrowserController.open;
+
+  const { shellRef, shellWidth, measureShellWidth } = useShellWidth();
+  const { covered, explorerHidden, browserHidden } = usePanelLayout(shellWidth, fileExplorerOpen, sandboxBrowserOpen);
+
+  // TASK-008 / TASK-010 — a panel that would cover the chat is the user's to open, never a card's. Two cards
+  // can arrive in one commit, before the panel that the first one opened shows up in `fileExplorerOpen` /
+  // `sandboxBrowserOpen`, so it is noted here until the next commit.
+  const openedByArrivalRef = useRef({ explorer: false, browser: false });
+  useEffect(() => {
+    // Runs after the arrival bridges: a child's effects run before its parent's.
+    openedByArrivalRef.current = { explorer: false, browser: false };
+  });
+
+  // open-file intent (F-021 AC9): expose it via the host callback and hand it to the built-in aside. A click
+  // asked for the panel, so it always reveals; an arrival goes through `handleFileCardArrival` below.
+  const handleSandboxOpenFile = useCallback(
+    (sandboxName: string, absolutePath: string, reveal = true): void => {
+      onSandboxOpenFile?.(sandboxName, absolutePath);
+
+      if (builtinFileExplorer) fileExplorerController.requestFile(sandboxName, absolutePath, { reveal });
+    },
+    [onSandboxOpenFile, builtinFileExplorer, fileExplorerController],
+  );
+
+  // open-folder intent (F-034 AC2 / AC8): same shape as above, different destination — `requestFolder` stops
+  // on the tree.
+  const handleSandboxOpenFolder = useCallback(
+    (sandboxName: string, absolutePath: string, reveal = true): void => {
+      onSandboxOpenFolder?.(sandboxName, absolutePath);
+
+      if (builtinFileExplorer) fileExplorerController.requestFolder(sandboxName, absolutePath, { reveal });
+    },
+    [onSandboxOpenFolder, builtinFileExplorer, fileExplorerController],
+  );
+
+  // An arriving card notifies rather than forces: no reveal while the user is mid-edit (F-021 AC10).
+  // `autoRevealOnOpenFileCard` gates both kinds: the flag answers "may an arriving card pull the panel out",
+  // which is one question, not two.
+  const revealFileExplorerOnArrival = useCallback((): boolean => {
+    const browserOpen = sandboxBrowserOpen || openedByArrivalRef.current.browser;
+    const reveal =
+      autoRevealOnOpenFileCard &&
+      !fileExplorerController.isEditingDirty &&
+      !panelsCoverChat(measureShellWidth(), browserOpen);
+
+    if (reveal && builtinFileExplorer) openedByArrivalRef.current.explorer = true;
+
+    return reveal;
+  }, [autoRevealOnOpenFileCard, fileExplorerController, sandboxBrowserOpen, builtinFileExplorer, measureShellWidth]);
+
+  const handleFileCardArrival = useCallback(
+    (sandboxName: string, absolutePath: string): void =>
+      handleSandboxOpenFile(sandboxName, absolutePath, revealFileExplorerOnArrival()),
+    [handleSandboxOpenFile, revealFileExplorerOnArrival],
+  );
+
+  const handleFolderCardArrival = useCallback(
+    (sandboxName: string, absolutePath: string): void =>
+      handleSandboxOpenFolder(sandboxName, absolutePath, revealFileExplorerOnArrival()),
+    [handleSandboxOpenFolder, revealFileExplorerOnArrival],
+  );
+
+  // open-browser intent. The host callback always fires. The built-in panel additionally takes the request:
+  // a click opens the aside, an arrival goes through `handleBrowserCardArrival` below.
   //
   // When neither the built-in panel nor a host callback is in play this handler is not wired at all, and
   // `dispatchUriAction` keeps its UC-034 fallback of fetching a one-time URL and opening a new tab — see
   // the `onSandboxOpenBrowser` passed to the template context below.
   const handleSandboxOpenBrowser = useCallback(
-    (sandboxName: string): void => {
+    (sandboxName: string, reveal = true): void => {
       onSandboxOpenBrowser?.(sandboxName);
 
-      if (builtinSandboxBrowser) {
-        sandboxBrowserController.requestBrowser(sandboxName, { reveal: autoRevealOnOpenBrowserCard });
-      }
+      if (builtinSandboxBrowser) sandboxBrowserController.requestBrowser(sandboxName, { reveal });
     },
-    [onSandboxOpenBrowser, builtinSandboxBrowser, autoRevealOnOpenBrowserCard, sandboxBrowserController],
+    [onSandboxOpenBrowser, builtinSandboxBrowser, sandboxBrowserController],
+  );
+
+  const handleBrowserCardArrival = useCallback(
+    (sandboxName: string): void => {
+      const explorerOpen = fileExplorerOpen || openedByArrivalRef.current.explorer;
+      const reveal = autoRevealOnOpenBrowserCard && !panelsCoverChat(measureShellWidth(), explorerOpen);
+
+      if (reveal) openedByArrivalRef.current.browser = true;
+
+      handleSandboxOpenBrowser(sandboxName, reveal);
+    },
+    [handleSandboxOpenBrowser, autoRevealOnOpenBrowserCard, fileExplorerOpen, measureShellWidth],
   );
 
   const dragCounterRef = useRef(0);
@@ -621,14 +675,14 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
             {/* F-021 AC9 / F-034 AC8 — fire the open-file / open-folder intent on card arrival, not only on click. */}
             {builtinFileExplorer && (
               <FileExplorerArrivalBridge
-                onFileIntent={handleSandboxOpenFile}
-                onFolderIntent={handleSandboxOpenFolder}
+                onFileIntent={handleFileCardArrival}
+                onFolderIntent={handleFolderCardArrival}
               />
             )}
             {/* F-035 — same, for the open-browser card. Mounted only for the built-in panel: with
                 `sandboxBrowser="off"` a card arriving is the host's business, and the click path already
                 routes it (either to `onSandboxOpenBrowser` or to the UC-034 new-tab fallback). */}
-            {builtinSandboxBrowser && <SandboxBrowserArrivalBridge onBrowserIntent={handleSandboxOpenBrowser} />}
+            {builtinSandboxBrowser && <SandboxBrowserArrivalBridge onBrowserIntent={handleBrowserCardArrival} />}
             {renderMenu?.()}
             {/* BUILD-034 — the thread↔input seam, bound to the whole connection (F-003). It sits here, as a
                 sibling of the footer slot, rather than inside `ChatbotFooter`, so that a consumer-supplied
@@ -719,7 +773,7 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
               untitledLabel={untitledLabel}
               channelTitleHidden={channelTitleHidden}
               // Routed through the handler, not the raw prop, so a *click* on the card reaches the built-in
-              // panel exactly as an arrival does. Left undefined when neither the built-in panel nor a host
+              // panel. Left undefined when neither the built-in panel nor a host
               // callback wants it — that is what preserves the UC-034 new-tab fallback in `dispatchUriAction`.
               onSandboxOpenBrowser={
                 builtinSandboxBrowser || onSandboxOpenBrowser ? handleSandboxOpenBrowser : undefined
@@ -734,6 +788,7 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
                   <FileDropRefConnector fileDropRef={fileDropRef} />
                   <ChatbotContainer
                     fullScreen={fullScreen}
+                    shellRef={shellRef}
                     className={className}
                     style={style}
                     onDragEnter={handleDragEnter}
@@ -742,8 +797,11 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
                     onDrop={handleDrop}
                   >
                     {/* The chat column owns the whole vertical stack; the File Explorer aside is its sibling,
-                    so opening the aside narrows header and composer along with the thread (F-021 AC6). */}
-                    <div className={styles.chatbot__chat_column}>
+                    so opening the aside narrows header and composer along with the thread (F-021 AC6).
+                    Where the open asides do not fit, they cover the column instead, one at a time (TASK-008,
+                    TASK-010). Only classes change between the two, never elements: a remount would drop the
+                    open file and the stream. */}
+                    <div className={clsx(styles.chatbot__chat_column, covered && styles['chatbot--covered'])}>
                       {/* The host mounts unconditionally: it is what assembles `actions`, and a custom
                       renderer needs those as much as the stock bar does (UC-043 L3 hands the bar over
                       *with* its actions). Branching around the host is what made the built-in File
@@ -769,8 +827,14 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
                       />
                       {renderContent()}
                     </div>
-                    {builtinFileExplorer && fileExplorerController.open && (
-                      <aside className={styles.chatbot__file_explorer_aside}>
+                    {fileExplorerOpen && (
+                      <aside
+                        className={clsx(
+                          styles.chatbot__file_explorer_aside,
+                          covered && styles['chatbot__aside--cover'],
+                          explorerHidden && styles['chatbot--covered'],
+                        )}
+                      >
                         <ChatbotFileExplorerAside
                           controller={fileExplorerController}
                           basePath={fileExplorerBasePath}
@@ -781,8 +845,14 @@ export const Chatbot = forwardRef(function Chatbot(props: ChatbotProps, ref: For
                     {/* F-035 — a sibling of the chat column, like the File Explorer aside, so opening it
                       narrows the header and composer too rather than overlaying them. Wider than that
                       aside because the picture is 16:9 and a narrow one is mostly letterbox. */}
-                    {builtinSandboxBrowser && sandboxBrowserController.open && (
-                      <aside className={styles.chatbot__sandbox_browser_aside}>
+                    {sandboxBrowserOpen && (
+                      <aside
+                        className={clsx(
+                          styles.chatbot__sandbox_browser_aside,
+                          covered && styles['chatbot__aside--cover'],
+                          browserHidden && styles['chatbot--covered'],
+                        )}
+                      >
                         <ChatbotSandboxBrowserAside controller={sandboxBrowserController} />
                       </aside>
                     )}

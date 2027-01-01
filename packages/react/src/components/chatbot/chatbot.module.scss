@@ -82,3 +82,26 @@
   flex-direction: column;
   overflow: hidden;
 }
+
+// TASK-008 / TASK-010 — a shell without room for the chat and its open panels: one panel covers it. `padding`
+// and `background-color` come from the shell: full screen puts the safe-area insets in that padding, and the
+// background keeps the hidden chat from showing around the panel. The panel's divider has nothing to divide.
+.chatbot__aside--cover {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  padding: inherit;
+  background-color: inherit;
+
+  // Doubled to outrank the panel's own `.flush` divider, whichever stylesheet loads last.
+  &#{&} > * {
+    border-left: 0;
+  }
+}
+
+// What a covering panel hides. `visibility` takes it out of the Tab order and keeps its layout and scroll
+// position. Not `inert`: the tool-call consent dialog renders inside the chat column and has to stay usable
+// (it sets itself back to `visible`), or the agent waits for an answer that nobody can give.
+.chatbot--covered {
+  visibility: hidden;
+}
