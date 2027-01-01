@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { ReactNode } from 'react';
+import { createRef, ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationMessage, MessageTemplateType } from '@asgard-js/core';
 
 /**
  * TASK-008 — the built-in panels cover a shell narrower than 640px, and a card that *arrives* is no longer
- * the same event as a card the user *clicks*.
+ * the same event as a card the user *clicks*. TASK-010 — from 640px to 1119px two open panels do not fit, so
+ * they cover the shell one at a time.
  *
  * The whole `<Chatbot>` is mounted because the wiring between card, shell width and panel is the thing under
  * test. Only the two panels are stubbed. jsdom has no layout, so the width is supplied here, and what the
@@ -40,6 +41,7 @@ vi.mock('../sandbox-browser/sandbox-browser-panel', () => ({
 }));
 
 const { Chatbot } = await import('./chatbot');
+type ChatbotRef = import('./chatbot').ChatbotRef;
 
 const CARDS = {
   file: { title: 'File card', uri: 'sandbox://sb-1/open-file?absolute_path=%2Fwork%2Fa.md' },
@@ -73,6 +75,31 @@ function card(kind: CardKind): ConversationMessage {
       },
     },
   } as unknown as ConversationMessage;
+}
+
+const chatbot = createRef<ChatbotRef>();
+
+/** The agent's answer to the next message: one card. Everything else the client asks for is a 404. */
+function agentAnswers(kind: CardKind): void {
+  const frame = (eventType: string, fact: object): string => `data: ${JSON.stringify({ eventType, fact })}\n\n`;
+  const { message } = card(kind) as unknown as { message: object };
+  const body =
+    frame('asgard.run.init', { runInit: {} }) +
+    frame('asgard.message.complete', { messageComplete: { message: { ...message, messageId: `late-${kind}` } } }) +
+    frame('asgard.run.done', { runDone: {} });
+
+  vi.mocked(fetch).mockImplementation(async (_, init) =>
+    init?.method === 'POST'
+      ? new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+      : new Response('', { status: 404 }),
+  );
+}
+
+/** A card that the agent sends while the conversation is open. */
+async function arrive(kind: CardKind): Promise<void> {
+  agentAnswers(kind);
+  await act(async () => chatbot.current?.serviceContext?.sendMessage?.({ text: 'go' }));
+  await screen.findByText(CARDS[kind].title);
 }
 
 let shellWidth = 0;
@@ -131,6 +158,7 @@ async function mountShell(width: number, kinds: CardKind[], props: ShellProps = 
 
   render(
     <Chatbot
+      ref={chatbot}
       title="demo"
       config={{ botProviderEndpoint: 'https://example.com/ns/n/bot-provider/b' }}
       customChannelId="ch-1"
@@ -266,7 +294,7 @@ describe('a panel on a narrow shell', () => {
   });
 
   it('shows the browser first when both are open, then the explorer, then the chat', async () => {
-    await mountShell(800, ['file', 'browser'], { autoRevealOnOpenFileCard: false });
+    await mountShell(1120, ['file', 'browser'], { autoRevealOnOpenFileCard: false });
     click(CARDS.file.title);
     click(CARDS.browser.title);
     expect(asideOf(explorer()).className).not.toMatch(COVERED);
@@ -282,5 +310,160 @@ describe('a panel on a narrow shell', () => {
 
     click('close explorer');
     expect(chatColumn().className).not.toMatch(COVERED);
+  });
+});
+
+describe('two panels on a shell that only fits one (640px to 1119px)', () => {
+  const MANUAL = { autoRevealOnOpenFileCard: false, autoRevealOnOpenBrowserCard: false };
+  const AUTO = { autoRevealOnOpenFileCard: true, autoRevealOnOpenBrowserCard: true };
+
+  /** Which of the three the user can see. */
+  function visible(): string[] {
+    const parts: [string, Element | null][] = [
+      ['chat', chatColumn()],
+      ['explorer', explorer() && asideOf(explorer())],
+      ['browser', browser() && asideOf(browser())],
+    ];
+
+    return parts.filter(([, element]) => element && !COVERED.test(element.className)).map(([name]) => name);
+  }
+
+  const openExplorerFromHeader = (): boolean => fireEvent.click(screen.getByLabelText('File Explorer'));
+
+  it.each([640, 800, 1119])('shows only the browser, covering the shell, at %i px', async width => {
+    await mountShell(width, ['file', 'browser'], MANUAL);
+    click(CARDS.file.title);
+    expect(visible()).toEqual(['chat', 'explorer']);
+
+    click(CARDS.browser.title);
+
+    expect(visible()).toEqual(['browser']);
+    expect(asideOf(browser()).className).toMatch(COVER);
+  });
+
+  it('puts the explorer back beside the chat when the browser closes, without remounting it', async () => {
+    await mountShell(800, ['file', 'browser'], MANUAL);
+    click(CARDS.file.title);
+    const panel = explorer();
+    click(CARDS.browser.title);
+
+    click('close browser');
+
+    expect(explorer()).toBe(panel);
+    expect(visible()).toEqual(['chat', 'explorer']);
+    expect(asideOf(panel).className).not.toMatch(COVER);
+  });
+
+  it.each([
+    ['a file card', (): boolean => click(CARDS.file.title), 'file sb-1 sb-1 /work/a.md'],
+    ['a folder card', (): boolean => click(CARDS.folder.title), 'folder sb-1 sb-1 /work/out'],
+    ['the header button', openExplorerFromHeader, ''],
+  ])('shows the explorer when the user opens it with %s, then goes back to the browser', async (_, open, target) => {
+    await mountShell(800, ['file', 'folder', 'browser'], MANUAL);
+    click(CARDS.browser.title);
+    const panel = browser();
+
+    open();
+
+    expect(visible()).toEqual(['explorer']);
+    expect(asideOf(explorer()).className).toMatch(COVER);
+    expect(explorer()?.textContent).toContain(target);
+
+    click('close explorer');
+
+    expect(browser()).toBe(panel);
+    expect(visible()).toEqual(['chat', 'browser']);
+    expect(asideOf(panel).className).not.toMatch(COVER);
+  });
+
+  it.each([1120, 375])('puts the browser first again after the width leaves the range (%i px)', async width => {
+    await mountShell(800, ['file', 'browser'], MANUAL);
+    click(CARDS.browser.title);
+    click(CARDS.file.title);
+    expect(visible()).toEqual(['explorer']);
+
+    resizeShell(width);
+    expect(visible()).toEqual(width === 1120 ? ['chat', 'explorer', 'browser'] : ['browser']);
+
+    resizeShell(800);
+    expect(visible()).toEqual(['browser']);
+  });
+
+  it('puts the browser first again after the explorer was closed on top of it', async () => {
+    await mountShell(800, ['file', 'browser'], MANUAL);
+    click(CARDS.browser.title);
+    click(CARDS.file.title);
+    click('close explorer');
+    click('close browser');
+
+    click(CARDS.file.title);
+    click(CARDS.browser.title);
+
+    expect(visible()).toEqual(['browser']);
+  });
+
+  it('switches at 1120px without remounting either panel', async () => {
+    await mountShell(1120, ['file', 'browser'], MANUAL);
+    click(CARDS.file.title);
+    click(CARDS.browser.title);
+    const panels = [explorer(), browser()];
+    expect(visible()).toEqual(['chat', 'explorer', 'browser']);
+    expect(asideOf(browser()).className).not.toMatch(COVER);
+
+    for (const width of [1119, 800, 1120]) {
+      resizeShell(width);
+      expect([explorer(), browser()]).toEqual(panels);
+      expect(visible()).toEqual(width === 1120 ? ['chat', 'explorer', 'browser'] : ['browser']);
+    }
+  });
+
+  describe('a card that arrives', () => {
+    it.each(['file', 'folder'] as const)('does not open the explorer over an open browser (%s)', async kind => {
+      const callbacks = await mountShell(800, ['browser'], AUTO);
+      await waitFor(() => expect(visible()).toEqual(['chat', 'browser']));
+
+      await arrive(kind);
+
+      expect(kind === 'file' ? callbacks.onSandboxOpenFile : callbacks.onSandboxOpenFolder).toHaveBeenCalledTimes(1);
+      expect(visible()).toEqual(['chat', 'browser']);
+    });
+
+    it('does not open the browser over an open explorer, but a click does', async () => {
+      const callbacks = await mountShell(800, ['file'], AUTO);
+      await waitFor(() => expect(visible()).toEqual(['chat', 'explorer']));
+
+      await arrive('browser');
+
+      expect(callbacks.onSandboxOpenBrowser).toHaveBeenCalledTimes(1);
+      expect(visible()).toEqual(['chat', 'explorer']);
+
+      click(CARDS.browser.title);
+      expect(visible()).toEqual(['browser']);
+    });
+
+    it('does not change which panel is on top', async () => {
+      const callbacks = await mountShell(800, ['file', 'browser'], MANUAL);
+      click(CARDS.browser.title);
+      click(CARDS.file.title);
+
+      await arrive('folder');
+
+      expect(callbacks.onSandboxOpenFolder).toHaveBeenLastCalledWith('sb-1', '/work/out');
+      expect(visible()).toEqual(['explorer']);
+    });
+
+    it('opens only one panel when a file card and a browser card arrive together', async () => {
+      const callbacks = await mountShell(800, ['file', 'browser'], AUTO);
+
+      await waitFor(() => expect(callbacks.onSandboxOpenBrowser).toHaveBeenCalledTimes(1));
+      expect(callbacks.onSandboxOpenFile).toHaveBeenCalledTimes(1);
+      expect(visible()).toEqual(['chat', 'explorer']);
+    });
+
+    it('opens both at 1120px', async () => {
+      await mountShell(1120, ['file', 'browser'], AUTO);
+
+      await waitFor(() => expect(visible()).toEqual(['chat', 'explorer', 'browser']));
+    });
   });
 });
