@@ -5,8 +5,8 @@ import { DemoWrapper } from '../../components/demo-wrapper';
 import styles from './narrow-panels.module.scss';
 
 /**
- * Verification route for TASK-008: the two built-in side panels in a narrow shell, and a card that arrives
- * versus a card that the user clicks.
+ * Verification route for TASK-008 and TASK-010: the two built-in side panels in a shell without room for them,
+ * and a card that arrives versus a card that the user clicks.
  *
  * Two shells side by side, each with its own channel and an adjustable width. The buttons sit outside the
  * shells so they still work while a panel covers the chat. The browser panel needs the local neko container
@@ -18,7 +18,7 @@ const CONFIG = {
 
 const THEME = { chatbot: { width: '100%', height: '100%' } };
 
-const WIDTHS = [375, 639, 640, 800, 900];
+const WIDTHS = [375, 639, 640, 800, 900, 1119, 1120];
 
 interface ShellProps {
   name: string;
@@ -95,8 +95,8 @@ export function NarrowPanels(): ReactNode {
 
   return (
     <DemoWrapper
-      title="窄畫面的側邊面板（TASK-008）"
-      description="聊天框小於 640px 時，檔案總管和瀏覽器面板蓋滿聊天框；640px 以上並排。卡片抵達時窄畫面不自動打開面板；點卡片一律打開。"
+      title="窄畫面的側邊面板（TASK-008、TASK-010）"
+      description="聊天框小於 640px 時，面板蓋滿聊天框；640px 以上，只開一個面板時並排。兩個面板都開時，1120px 以上才並排，不到就蓋滿、一次一個。會蓋住對話時，抵達的卡片不自動打開面板；點卡片一律打開。"
     >
       <div className={styles.stack}>
         <div className={styles.controls}>
